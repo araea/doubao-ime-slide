@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#090c11" media="(prefers-color-scheme:dark)">
+<meta name="description" content="下滑快捷键：给豆包输入法 26 键键盘加一层下滑手势，复制、粘贴、剪切、全选、撤销一步完成。">
+<title>下滑快捷键 · 豆包输入法手势</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <a class="brand" href="./"><img src="assets/icon.svg" alt="">下滑快捷键</a>
+      <nav>
+        <a class="hide-m" href="#usage">手势</a>
+        <a class="hide-m" href="#install">安装</a>
+        <a class="hide-m" href="#download">下载</a>
+        <a href="https://github.com/araea/doubao-ime-slide">GitHub ↗</a>
+        <span class="chip">v__VERSION__</span>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero hero-page">
+      <div>
+        <p class="eyebrow"><i></i>LSPosed 模块 · 豆包输入法 26 键</p>
+        <h1>按住字母向下滑，<br><span>复制、粘贴、撤销</span>一步到位。</h1>
+        <p class="lede">给豆包输入法的 26 键键盘加一层下滑手势：C 复制、V 粘贴、X 剪切、A 全选、Z 撤销。轻点照常打字，上滑输符号，长按浮层保留。</p>
+        <div class="actions">
+          <a class="btn primary" href="__APK__" download>下载 APK <span class="btn-meta">__SIZE__</span></a>
+          <a class="btn ghost" href="https://github.com/araea/doubao-ime-slide/releases/latest">GitHub Release ↗</a>
+        </div>
+        <div class="meta-line">Android 8.0+ · 需要 root + LSPosed · 豆包输入法 1.5.3 / 1.5.6 / 1.5.11 已验证</div>
+        <div class="keys" aria-label="手势键位">
+          <span class="key"><kbd>C</kbd>复制</span>
+          <span class="key"><kbd>V</kbd>粘贴</span>
+          <span class="key"><kbd>X</kbd>剪切</span>
+          <span class="key"><kbd>A</kbd>全选</span>
+          <span class="key"><kbd>Z</kbd>撤销</span>
+        </div>
+      </div>
+      <div class="shots">
+        <div class="shot"><img src="assets/home-light.webp" alt="浅色主题的下滑快捷键设置页：运行中状态、手势键位图与偏好设置" width="608" height="1320"></div>
+        <div class="shot dark"><img src="assets/home-dark.webp" alt="深色主题的下滑快捷键设置页" width="608" height="1320"></div>
+      </div>
+    </section>
+
+    <section id="usage">
+      <div class="sec-head">
+        <div><p class="kicker">01 / 手势</p><h2>五个键，五件顺手的事</h2></div>
+        <p>只在 26 键字母面（拼音 / 英文）生效；数字、符号、表情面完全原生。</p>
+      </div>
+      <div class="features">
+        <div class="feat"><b>轻点打字</b><span>照常输入，不改变节奏。</span></div>
+        <div class="feat"><b>按住下滑</b><span>向下滑过阈值再松开，触发快捷键并轻震一下。</span></div>
+        <div class="feat"><b>上滑符号</b><span>整段轨迹原样交还引擎，C 上滑仍是 #。</span></div>
+        <div class="feat"><b>长按浮层</b><span>约 0.3 秒后归还给豆包，大写 / 字符 / 小写照旧。</span></div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="sec-head">
+        <div><p class="kicker">02 / 安装</p><h2>三步，装完就能用</h2></div>
+        <p>已在 Xiaomi 14 Pro · Android 17 · LSPosed 2.2.2 上实测。</p>
+      </div>
+      <div class="grid3">
+        <div class="card"><div class="n">STEP 01</div><h3>安装 APK</h3><p>下载并安装 <code>DoubaoSlide-__VERSION__.apk</code>，桌面会出现「下滑快捷键」。</p></div>
+        <div class="card"><div class="n">STEP 02</div><h3>勾选作用域</h3><p>在 LSPosed 中启用模块，作用域只勾选「豆包输入法」（<code>com.bytedance.android.doubaoime</code>）。</p></div>
+        <div class="card"><div class="n">STEP 03</div><h3>重启输入法</h3><p>重启豆包输入法或手机，打开应用确认顶部显示绿色的「运行中」。</p></div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="dl">
+        <div>
+          <p class="kicker">03 / 下载</p>
+          <h2>下滑快捷键 v__VERSION__</h2>
+          <p class="lede tight">同一份签名 APK 同步发布在阿里云镜像与 GitHub Releases，更新清单 <code class="inline-code">latest.json</code> 每次发布原子替换。</p>
+          <div class="actions">
+            <a class="btn primary" href="__APK__" download>下载 APK</a>
+            <a class="btn ghost" href="https://github.com/araea/doubao-ime-slide/releases/latest">GitHub Releases ↗</a>
+          </div>
+          <dl class="manifest">
+            <div><dt>版本</dt><dd>__VERSION__ (__VERSION_CODE__)</dd></div>
+            <div><dt>大小</dt><dd>__SIZE__</dd></div>
+            <div><dt>发布时间</dt><dd>__DATE__</dd></div>
+            <div><dt>包名</dt><dd>app.xuan.doubaoslide</dd></div>
+            <div class="wide"><dt>SHA-256</dt><dd>__SHA__</dd></div>
+          </dl>
+        </div>
+        <div class="qr" aria-label="扫码打开本页">
+          <img class="qr-img" src="assets/qr.svg" alt="下载页二维码">
+        </div>
+      </div>
+    </section>
+
+    <section id="docs">
+      <div class="sec-head">
+        <div><p class="kicker">04 / 文档</p><h2>需要细节时再看</h2></div>
+        <p>首页只放用得上的信息；调阈值、排障与设计令牌都在仓库文档里。</p>
+      </div>
+      <div class="docs">
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/usage.md"><b>使用与排障</b><span>手势边界、设置、诊断、日志 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/design.md"><b>设计系统</b><span>shadcn 令牌、排版、组件、动效 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/architecture.md"><b>架构</b><span>钩子链路、配置与诊断数据流 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/acceptance.md"><b>验收记录</b><span>逐项实测与证据等级 →</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>MIT · 为豆包输入法 26 键设计 · <a href="https://github.com/araea">araea</a></span>
+    <span>基于 <a href="https://github.com/Yxuan18/doubao-ime-slide">Yxuan18/doubao-ime-slide</a> · <a href="https://github.com/araea/doubao-ime-slide">源码</a></span>
+  </footer>
+</div>
+</body>
+</html>

@@ -11,9 +11,6 @@ import java.util.Set;
 /**
  * 读诊断文件（心跳 / 执行结果），翻译成设置页能直接用的说法。
  *
- * <p>为什么单独成类：这是**文件格式的解析**，不依赖 {@code Activity}，也不该和排版混在一起。
- * 混在设置页里时，一个六百行的类同时管 UI、文件权限和解析，改哪一处都要先读完另外两处。
- *
  * <p>写入方是输入法进程（经 {@link DiagReceiver} 跨进程上报后落在模块 App 的私有目录），
  * 读取方是设置页。格式一旦改动两边都要跟着改——所以格式只在这里和 {@link Log} 里各出现一次。
  */
@@ -25,23 +22,41 @@ final class Diagnostics {
     private Diagnostics() {
     }
 
-    /** 一次读到的全部诊断状态。字段直接对应设置页上的一句话或一行。 */
+    /** 一次读到的全部诊断状态。 */
     static final class Snapshot {
-        /** 找到键盘主进程那一行。心跳由 ImeService 创建时写、设置页打开时刷新，所以"有这一行"≈"注入过"。 */
+        /** 找到键盘主进程那一行。 */
         boolean found;
-        String ageText = "未知时间";
-        String detail = "无记录（模块可能还没注入过）";
-        /** 钩子挂上了没有。false = 豆包改了钩子目标，模块抓不到按键。 */
+        /** 「2 分钟前」这类相对时间；没有记录时为「尚无记录」。 */
+        String ageText = "尚无记录";
+        /** 心跳绝对时刻 MM-dd HH:mm:ss；没有记录时为空。 */
+        String heartbeatTime = "";
+        /** 主进程行里的 pid 字段（形如 pid=29787）；没有记录时为空。 */
+        String pid = "";
+        /** 钩子挂上了没有；hookedKnown=false 表示旧心跳没有该字段。 */
         boolean hooked = true;
-        /** 旧版心跳没有 hooked= 字段，这时不能判"没挂上"，只能说不知道。 */
         boolean hookedKnown;
         /** 动作通道（ImeService 构造钩子）接上了没有。 */
         boolean svc = true;
         boolean svcKnown;
-        /** 最近一次快捷键执行；null = 还没执行过。 */
-        String fireText;
-        /** 最近一次执行的结果分类，见 {@code Actions.LAST_RESULT}。null = 无记录。 */
+        /** 写过心跳的进程数（主进程 + push/upgrade/sandboxed）。 */
+        int processCount;
+        /** 最近一次快捷键动作名与结果分类；null 表示还没有。 */
+        String fireAction;
         String fireResult;
+        /** 最近一次快捷键的绝对时刻 MM-dd HH:mm；没有时为空。 */
+        String fireTime = "";
+        /** 读文件失败时非空。 */
+        String error;
+        /** 心跳的 epoch 毫秒（解析失败为 0）。 */
+        long heartbeatAt;
+        /** 最近一次快捷键的 epoch 毫秒（解析失败为 0）。 */
+        long fireAt;
+
+        /** 最近快捷键的一行摘要，如「copy → ok」。 */
+        String fireSummary() {
+            if (fireAction == null || fireResult == null) return "";
+            return fireAction + " → " + fireResult;
+        }
     }
 
     /**
@@ -52,7 +67,7 @@ final class Diagnostics {
     static Snapshot read(File dir) {
         Snapshot s = new Snapshot();
         if (dir == null) {
-            s.detail = "未知";
+            s.error = "无法读取应用目录";
             return s;
         }
 
@@ -65,43 +80,47 @@ final class Diagnostics {
             Set<String> procs = new HashSet<String>();
             for (String line : tail(file).split("\n")) {
                 String t = line.trim();
-                if (t.isEmpty()) {
-                    continue;
-                }
+                if (t.isEmpty()) continue;
                 String[] parts = t.split(" ", 3);
-                if (parts.length < 2) {
-                    continue;
-                }
+                if (parts.length < 2) continue;
                 procs.add(parts[1]);
                 if (IME_PKG.equals(parts[1])) {
                     main = t;                   // 主进程：键盘在这里
                 }
             }
+            s.processCount = procs.size();
             if (main == null) {
-                s.detail = "只记录到子进程，还没记录到键盘进程\n共 " + procs.size() + " 个进程写过";
                 return s;
             }
             s.found = true;
-            s.ageText = ageTextOf(main);
-            s.detail = detailOf(main) + "\n共 " + procs.size() + " 个进程写过";
-            // 钩子与动作通道状态从主进程那一行里取，形如 "pid=123 hooked=true svc=true"。
-            s.hookedKnown = true;
-            s.hooked = main.contains("hooked=true");
-            s.svcKnown = true;
-            s.svc = main.contains("svc=true");
+            String[] parts = main.split(" ", 3);
+            try {
+                s.heartbeatAt = Long.parseLong(parts[0]);
+                s.heartbeatTime = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+                        .format(new Date(s.heartbeatAt));
+                s.ageText = ageTextOf(s.heartbeatAt);
+            } catch (Throwable t) {
+                android.util.Log.w("DoubaoSlideDiag", "心跳时间戳解析失败：" + t);
+            }
+            if (parts.length > 2) {
+                String fields = parts[2];
+                for (String kv : fields.split(" ")) {
+                    if (kv.startsWith("pid=")) s.pid = kv;
+                }
+                s.hookedKnown = fields.contains("hooked=");
+                s.hooked = !s.hookedKnown || fields.contains("hooked=true");
+                s.svcKnown = fields.contains("svc=");
+                s.svc = !s.svcKnown || fields.contains("svc=true");
+            }
             readLastFire(dir, s);
         } catch (Throwable t) {
-            // 设置页的诊断区是只读展示，读坏了要说出来，不能让它显示成"一切正常"。
-            s.detail = "读取失败：" + t;
+            s.error = "读取失败：" + t;
         }
         return s;
     }
 
     /**
-     * 只读文件末尾一个窗口。
-     *
-     * <p>窗口大小与写侧共用 {@link Config#LOG_WINDOW}：不一致会切在半行上，
-     * 解析出半个 {@code result=}，设置页就会误报。
+     * 只读文件末尾一个窗口；窗口与写侧共用 {@link Config#LOG_WINDOW}，不一致会切在半行上。
      */
     private static String tail(File file) throws Exception {
         try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
@@ -114,81 +133,38 @@ final class Diagnostics {
         }
     }
 
-    /**
-     * 读执行结果日志的最后一行：「epochMillis 动作 result=分类」。
-     *
-     * <p>只取最后一行——设置页要回答的是"最近一次怎么样"，不是历史统计。
-     */
+    /** 读执行结果日志的最后一行：「epochMillis 动作 result=分类」。 */
     private static void readLastFire(File dir, Snapshot s) {
         File file = new File(dir, Config.FIRE);
-        if (!file.exists() || file.length() == 0) {
-            return;
-        }
+        if (!file.exists() || file.length() == 0) return;
         try {
             String last = null;
             for (String line : tail(file).split("\n")) {
-                if (!line.trim().isEmpty()) {
-                    last = line.trim();
-                }
+                if (!line.trim().isEmpty()) last = line.trim();
             }
-            if (last == null) {
-                return;
-            }
+            if (last == null) return;
             String[] parts = last.split(" ", 3);
-            s.fireResult = parts.length > 2 && parts[2].startsWith("result=")
-                    ? parts[2].substring("result=".length()) : null;
-            String action = parts.length > 1 ? parts[1] : "?";
-            String when = "";
+            if (parts.length > 2 && parts[2].startsWith("result=")) {
+                s.fireResult = parts[2].substring("result=".length());
+            }
+            if (parts.length > 1) s.fireAction = parts[1];
             try {
-                when = new SimpleDateFormat("MM-dd HH:mm", Locale.US)
-                        .format(new Date(Long.parseLong(parts[0])));
+                s.fireAt = Long.parseLong(parts[0]);
+                s.fireTime = new SimpleDateFormat("MM-dd HH:mm", Locale.US).format(new Date(s.fireAt));
             } catch (Throwable t) {
-                // 时间坏了只影响这一行的可读性；记一行，别留空 catch。
                 android.util.Log.w("DoubaoSlideDiag", "执行结果的时间戳解析失败：" + t);
             }
-            // 用逗号而不是括号：这句话后面会被嵌进状态句的括号里，套两层括号不好读。
-            s.fireText = action + " → " + s.fireResult + (when.isEmpty() ? "" : "，" + when);
         } catch (Throwable t) {
-            s.fireText = "读取失败：" + t;
+            s.error = "读取失败：" + t;
         }
     }
 
-    /** 心跳行是「epochMillis 进程名 pid=…」。 */
-    private static String ageTextOf(String line) {
-        String[] parts = line.split(" ", 3);
-        if (parts.length < 1) {
-            return "未知时间";
-        }
-        try {
-            long ageSec = (System.currentTimeMillis() - Long.parseLong(parts[0])) / 1000;
-            if (ageSec < 60) {
-                return "不到一分钟前";
-            }
-            if (ageSec < 3600) {
-                return (ageSec / 60) + " 分钟前";
-            }
-            if (ageSec < 86400) {
-                return (ageSec / 3600) + " 小时前";
-            }
-            return (ageSec / 86400) + " 天前";
-        } catch (Throwable t) {
-            android.util.Log.w("DoubaoSlideDiag", "心跳时间戳解析失败：" + t);
-            return "未知时间";
-        }
-    }
-
-    /** 详情行：pid 与最近一次上报时刻。这两个值要字符对齐，所以设置页用等宽字体显示。 */
-    private static String detailOf(String line) {
-        String[] parts = line.split(" ", 3);
-        String pid = parts.length > 2 ? parts[2] : "";
-        String time = "";
-        try {
-            long ms = Long.parseLong(parts[0]);
-            time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new Date(ms));
-        } catch (Throwable t) {
-            // 时间解析不出来只影响这一行的可读性，pid 照常显示；记一行，别留空 catch。
-            android.util.Log.w("DoubaoSlideDiag", "心跳上报时刻解析失败：" + t);
-        }
-        return (pid.isEmpty() ? "" : pid + "，") + (time.isEmpty() ? "" : time + " 上报");
+    private static String ageTextOf(long epochMs) {
+        long ageSec = (System.currentTimeMillis() - epochMs) / 1000;
+        if (ageSec < 0) ageSec = 0;
+        if (ageSec < 60) return "不到一分钟前";
+        if (ageSec < 3600) return (ageSec / 60) + " 分钟前";
+        if (ageSec < 86400) return (ageSec / 3600) + " 小时前";
+        return (ageSec / 86400) + " 天前";
     }
 }

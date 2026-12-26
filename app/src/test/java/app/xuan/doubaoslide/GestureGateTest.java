@@ -343,6 +343,26 @@ public class GestureGateTest {
     }
 
     @Test
+    public void customThresholdsAreHonoured() {
+        // 灵敏档在本机 1216x890 视图上：触发 47px、死区 8px
+        GestureGate gate = new GestureGate();
+        gate.onDown(0, Y_C, H, "copy", 47, 8);
+        assertEquals(47, gate.fireAt());
+        assertEquals(8, gate.gateAt());
+        assertEquals(Verdict.CAPTURE, gate.onEvent(2, Y_C + 50));
+        assertEquals(Verdict.FIRE, gate.onUp(Y_C + 50));
+
+        GestureGate dead = new GestureGate();
+        dead.onDown(0, Y_C, H, "copy", 47, 8);
+        assertEquals(Verdict.DEAD, dead.onUp(Y_C + 20));
+
+        GestureGate quick = new GestureGate();
+        quick.onDown(0, Y_C, H, "copy", 50, 8);
+        // 50 不超过触发线，但超过死区 → 作废
+        assertEquals(Verdict.DEAD, quick.onUp(Y_C + 49));
+    }
+
+    @Test
     public void secondGestureStartsFromZero() {
         GestureGate gate = new GestureGate();
         gate.onDown(Y_C, H, "copy");

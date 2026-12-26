@@ -90,6 +90,8 @@ final class GestureGate {
     private int x0;
     private int y0;
     private int h;
+    private int firePx;
+    private int gatePx;
     private int maxDy;
     private int curDx;
 
@@ -103,6 +105,16 @@ final class GestureGate {
      *                   这里只认这个键有没有绑定动作。
      */
     Verdict onDown(int x, int y, int h, String actionName) {
+        return onDown(x, y, h, actionName,
+                Math.max(1, Math.round(h * Geometry.FIRE_FRAC)),
+                Math.max(1, Math.round(h * Geometry.GATE_FRAC)));
+    }
+
+    /**
+     * 指定阈值像素的按下。阈值由调用方按灵敏度档位与视图高度算好（{@link Geometry#fireFrac} /
+     * {@link Geometry#gateFrac}），这里不依赖任何配置。
+     */
+    Verdict onDown(int x, int y, int h, String actionName, int firePx, int gatePx) {
         reset();
         if (actionName == null) {
             return Verdict.PASS;
@@ -111,6 +123,8 @@ final class GestureGate {
         this.x0 = x;
         this.y0 = y;
         this.h = h;
+        this.firePx = Math.max(1, firePx);
+        this.gatePx = Math.max(1, gatePx);
         return Verdict.CAPTURE;
     }
 
@@ -243,14 +257,14 @@ final class GestureGate {
         return maxDy;
     }
 
-    /** 触发线，按视图高度缩放（实测 909 高时 60px）。 */
+    /** 触发线（像素），默认档 909 高时 60px；由 onDown 按灵敏度写入。 */
     int fireAt() {
-        return Math.round(h * Geometry.FIRE_FRAC);
+        return firePx > 0 ? firePx : Math.round(h * Geometry.FIRE_FRAC);
     }
 
-    /** 死区线，按视图高度缩放（实测 909 高时 12px）。 */
+    /** 死区线（像素），默认档 909 高时 12px；由 onDown 按灵敏度写入。 */
     int gateAt() {
-        return Math.round(h * Geometry.GATE_FRAC);
+        return gatePx > 0 ? gatePx : Math.round(h * Geometry.GATE_FRAC);
     }
 
     /** 长按浮层里"开始横向选字"的横向门槛（实测 909 高时 24px）。 */
@@ -273,6 +287,8 @@ final class GestureGate {
         x0 = 0;
         y0 = 0;
         h = 0;
+        firePx = 0;
+        gatePx = 0;
     }
 
     private void track(int x, int y) {

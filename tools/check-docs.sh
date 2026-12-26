@@ -1,79 +1,67 @@
-#!/bin/sh
-# 校验文档里的计数与代码没脱节。只读，不改任何文件。
-#
-# 加一个类、加一组测试、插一条验收之后，要手工同步好几处数字；漏一处没人会发现。
-# 这个脚本把那些数字变成断言：类数、单测数、验收编号连续性。
-#
-# 用法：tools/check-docs.sh
-# 退出码：0 = 一致；1 = 有不一致。
-
+#!/usr/bin/env bash
+# 校验文档与代码没脱节：版本、类数、单测数、验收编号与相对链接。只读。
 set -eu
-export LC_ALL=C
+cd "$(dirname "$0")/.."
+python3 - <<'PY'
+import pathlib, re, sys
+fail = []
+def ok(msg): print('  ✓', msg)
+def bad(msg): print('  ✗', msg); fail.append(msg)
 
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$ROOT"
+version = re.search(r'versionName = "([^"]+)"', pathlib.Path('app/build.gradle.kts').read_text()).group(1)
+code = re.search(r'versionCode = (\d+)', pathlib.Path('app/build.gradle.kts').read_text()).group(1)
+print('1. 版本')
+cl = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8')
+(ok if f'## {version}' in cl else bad)(f'CHANGELOG.md 有 ## {version}')
+(ok if pathlib.Path(f'docs/release-notes-{version}.md').exists() else bad)(f'docs/release-notes-{version}.md 存在')
 
-fail=0
-ok() { printf '  ✓ %s\n' "$1"; }
-bad() { printf '  ✗ %s\n' "$1"; fail=1; }
+print('2. 类数')
+core = len(list(pathlib.Path('app/src/main/java/app/xuan/doubaoslide').glob('*.java')))
+ui = len(list(pathlib.Path('app/src/main/java/app/xuan/doubaoslide/ui').glob('*.java')))
+arch = pathlib.Path('docs/architecture.md').read_text(encoding='utf-8')
+(ok if f'核心 {core} 个类' in arch else bad)(f'architecture.md 核心类数 = {core}')
+(ok if f'设计层 {ui} 个类' in arch else bad)(f'architecture.md 设计层类数 = {ui}')
 
-printf '1. 类数\n'
-actual_classes=$(ls app/src/main/java/app/xuan/doubaoslide/*.java 2>/dev/null | wc -l | tr -d ' ')
+print('3. 单测数')
+tests = {}
+for f in pathlib.Path('app/src/test/java').rglob('*Test.java'):
+    tests[f.stem] = len(re.findall(r'@Test', f.read_text(encoding='utf-8')))
+total = sum(tests.values())
+dev = pathlib.Path('docs/development.md').read_text(encoding='utf-8')
+(ok if f'当前 {total} 项' in dev else bad)(f'development.md 总测试数 = {total}')
+for name, n in sorted(tests.items()):
+    (ok if f'`{name}` | {n} |' in dev or f'{name} {n}' in dev else bad)(f'development.md {name} = {n}')
+(ok if str(total) in arch else bad)(f'architecture.md 提到总测试数 {total}')
 
-claude_rows=$(awk '
-    /^\| 类 \| 职责 \|/ { f = 1; next }
-    f && /^\| `/ { n++; next }
-    f && !/^\|/ { exit }
-    END { print n + 0 }
-' CLAUDE.md)
+print('4. 验收编号')
+acc = pathlib.Path('docs/acceptance.md').read_text(encoding='utf-8')
+nums = [int(x) for x in re.findall(r'^\| (\d+) \|', acc, re.M)]
+seq = nums == list(range(1, len(nums) + 1))
+(ok if seq else bad)(f'acceptance 编号 1–{nums[-1] if nums else 0} 连续')
 
-doc13_classes=$(sed -n 's/.* \([0-9][0-9]*\) 个类.*/\1/p' doc/13-架构.md | head -1)
+print('5. 链接与旧路径')
+docs = [pathlib.Path('README.md'), *pathlib.Path('docs').rglob('*.md')]
+broken = 0
+for f in docs:
+    s = f.read_text(encoding='utf-8')
+    for m in re.finditer(r'\[[^\]]*\]\(([^)\s]+)\)', s):
+        target = m.group(1).split('#')[0]
+        if not target or re.match(r'[a-z]+://', target) or target.startswith('mailto:') or target.startswith('../'):
+            continue
+        if target.startswith('images/') or target.startswith('assets/'):
+            p = f.parent / target
+        else:
+            # 文档内部用唯一文件名互相引用
+            cand = list(pathlib.Path('docs').rglob(target.split('/')[-1]))
+            p = cand[0] if cand else f.parent / target
+        if not p.exists():
+            bad(f'{f}: 链接不存在 {target}'); broken += 1
+(old := sum(1 for f in docs if re.search(r'`?doc/[0-9]{2}', f.read_text(encoding='utf-8'))))
+(ok if broken == 0 else bad)('相对链接全部可达')
+(ok if old == 0 else bad)('没有遗留 doc/NN 旧路径')
 
-printf '  实际 %s / CLAUDE.md 表格 %s / doc/13 写 %s\n' \
-    "$actual_classes" "$claude_rows" "${doc13_classes:-未写}"
-[ "$actual_classes" = "$claude_rows" ] \
-    && ok "CLAUDE.md 类表行数" \
-    || bad "CLAUDE.md 类表 $claude_rows 行 ≠ 实际 $actual_classes 个"
-[ "$actual_classes" = "${doc13_classes:-0}" ] \
-    && ok "doc/13 类数" \
-    || bad "doc/13 写 ${doc13_classes:-未写} ≠ 实际 $actual_classes 个"
-
-printf '2. 单测数\n'
-doc_line=$(grep 'src/test/java' doc/13-架构.md | head -1)
-doc_total=$(printf '%s' "$doc_line" | sed -n 's/.* \([0-9][0-9]*\) 项：.*/\1/p')
-sum=0
-for f in app/src/test/java/app/xuan/doubaoslide/*Test.java; do
-    name=$(basename "$f" .java)
-    n=$(awk '/@Test/ { n++ } END { print n + 0 }' "$f")
-    sum=$((sum + n))
-    doc_n=$(printf '%s' "$doc_line" | sed -n "s/.*$name \([0-9][0-9]*\).*/\1/p")
-    if [ -n "$doc_n" ] && [ "$doc_n" = "$n" ]; then
-        ok "$name $n 项"
-    else
-        bad "$name 实际 $n 项 / 文档 ${doc_n:-未写}"
-    fi
-done
-[ "$sum" = "${doc_total:-0}" ] \
-    && ok "总数 $sum 项" \
-    || bad "总数 实际 $sum / 文档 ${doc_total:-未写}"
-
-printf '3. ACCEPTANCE 编号\n'
-prev=0
-seq_ok=1
-for n in $(grep -o '^| [0-9][0-9]* |' ACCEPTANCE.md | grep -o '[0-9][0-9]*'); do
-    if [ "$n" -ne $((prev + 1)) ]; then
-        bad "编号不连续：$prev → $n"
-        seq_ok=0
-        break
-    fi
-    prev=$n
-done
-[ "$seq_ok" = 1 ] && ok "1–$prev 连续"
-
-printf '\n'
-if [ "$fail" = 0 ]; then
-    printf '结论：文档与代码一致。\n'
-else
-    printf '结论：有不一致，按上面的 ✗ 逐条改。\n'
-fi
-exit "$fail"
+print()
+if fail:
+    print('结论：有不一致。'); sys.exit(1)
+print('结论：文档与代码一致。')
+PY

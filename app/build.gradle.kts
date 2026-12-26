@@ -9,7 +9,8 @@ plugins {
 android {
     namespace = "app.xuan.doubaoslide"
 
-    compileSdk = 34
+    compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         // 模块自己的 applicationId，与目标（豆包输入法）无关：LSPosed 靠 APK 里的
@@ -18,8 +19,8 @@ android {
         minSdk = 26
         targetSdk = 34
 
-        versionCode = 6
-        versionName = "1.2.0"
+        versionCode = 7
+        versionName = "2.0.0"
     }
 
     buildTypes {

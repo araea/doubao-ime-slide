@@ -32,6 +32,12 @@ final class Log {
 
     static volatile boolean DEBUG = Config.DEFAULT_DEBUG;
 
+    /** 触发快捷键时的震动反馈开关，设置页写、注入侧读。 */
+    static volatile boolean VIBRATE = Config.DEFAULT_VIBRATE;
+
+    /** 灵敏度档位（{@link Config#SENS_STEADY} / {@link Config#SENS_STANDARD} / {@link Config#SENS_QUICK}）。 */
+    static volatile int SENSITIVITY = Config.SENS_STANDARD;
+
     private static final String TAG = "[DoubaoSlide] ";
     private static final String TAG_NAME = "DoubaoSlide";
 
@@ -131,6 +137,9 @@ final class Log {
         }
         try {
             DEBUG = p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG);
+            VIBRATE = p.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
+            SENSITIVITY = Config.sensitivityOf(
+                    p.getString(Config.KEY_SENSITIVITY, Config.SENS_KEYS[Config.SENS_STANDARD]));
         } catch (Throwable t) {
             prefsUnavailable = true;
             once("config-read", "读设置失败，沿用当前值 DEBUG=" + DEBUG + "：" + t);
@@ -160,6 +169,12 @@ final class Log {
                                     reportStatus();
                                 } else if (Config.KEY_DEBUG.equals(key)) {
                                     DEBUG = sp.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG);
+                                } else if (Config.KEY_VIBRATE.equals(key)) {
+                                    VIBRATE = sp.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
+                                } else if (Config.KEY_SENSITIVITY.equals(key)) {
+                                    SENSITIVITY = Config.sensitivityOf(sp.getString(
+                                            Config.KEY_SENSITIVITY,
+                                            Config.SENS_KEYS[Config.SENS_STANDARD]));
                                 }
                             }
                         });

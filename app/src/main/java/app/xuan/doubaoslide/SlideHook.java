@@ -250,11 +250,10 @@ final class SlideHook {
      * <p>0 是安全的缺省：引擎自己在非 {@code soft_view} 窗口也传 0，native 侧必须容得下。
      */
     private static long traceIdOf(Chain chain) {
-        List<Object> args = chain.getArgs();
-        if (args == null || args.size() < 6) {
+        if (!traceIdArg) {
             return 0L;
         }
-        Object value = args.get(5);
+        Object value = chain.getArg(5);
         return value instanceof Number ? ((Number) value).longValue() : 0L;
     }
 
@@ -266,11 +265,10 @@ final class SlideHook {
      * 才非 0。0 是正常路径的取值，所以旧签名补 0 不会制造差异。
      */
     private static int deferredKeyOf(Chain chain) {
-        List<Object> args = chain.getArgs();
-        if (args == null || args.size() < 7) {
+        if (!deferredKeyArg) {
             return 0;
         }
-        Object value = args.get(6);
+        Object value = chain.getArg(6);
         return value instanceof Number ? ((Number) value).intValue() : 0;
     }
 
@@ -439,6 +437,8 @@ final class SlideHook {
     private static boolean onDown(Chain chain, long handle, int x, int y, long time) {
         // 只有第一根手指会走到这里（第二根是 action=5，由 GestureGate.onEvent 处理）。
         // 无论后面走哪条路，先清一次状态：把"上一条事件流丢了 UP"的残局收干净。
+        // 旧手势迟到的归还任务先撤掉，否则复用的 Runnable 会在新手势上提前触发。
+        cancelHandBack();
         GATE.reset();
         GESTURE.reset();
 
@@ -470,7 +470,10 @@ final class SlideHook {
             return false;
         }
         String action = SHORTCUTS.get(letter);
-        if (GATE.onDown(x, y, h, action) != Verdict.CAPTURE) {
+        int sens = Log.SENSITIVITY;
+        int firePx = Math.max(1, Math.round(h * Geometry.fireFrac(sens)));
+        int gatePx = Math.max(1, Math.round(h * Geometry.gateFrac(sens)));
+        if (GATE.onDown(x, y, h, action, firePx, gatePx) != Verdict.CAPTURE) {
             return false;                   // 未映射的键，引擎全看
         }
 
@@ -554,28 +557,28 @@ final class SlideHook {
      * 只负责"现在还该不该归还"。
      */
     private static void scheduleHandBack(final View view) {
-        final long handle = GESTURE.handle;
-        final int x0 = GESTURE.x0;
-        final int y0 = GESTURE.y0;
-        final long downTime = GESTURE.downTime;
-        final long trace = GESTURE.traceId;
-        final int deferredKey = GESTURE.deferredKey;
-        final int generation = GESTURE.generation;
-        Runnable task = new Runnable() {
-            @Override
-            public void run() {
-                if (generation != GESTURE.generation) {
-                    return;                 // 这一下早就结束了，队列里剩的是旧任务
+        // 复用同一个 Runnable（每只手势一个，挂在 Gesture 上），避免每次按下都分配对象。
+        final Gesture g = GESTURE;
+        Runnable task = g.handBackTask;
+        if (task == null) {
+            task = new Runnable() {
+                @Override
+                public void run() {
+                    if (!g.deferredGenerationValid()) {
+                        return;             // 这一下早就结束了，队列里剩的是旧任务
+                    }
+                    if (GATE.onHandback() != Verdict.HANDBACK) {
+                        return;             // 已经在往下滑、或者多指：不归还
+                    }
+                    handBack(g.view, g.handle, g.x0, g.y0, g.downTime, g.traceId, g.deferredKey);
                 }
-                if (GATE.onHandback() != Verdict.HANDBACK) {
-                    return;                 // 已经在往下滑、或者多指：不归还
-                }
-                handBack(view, handle, x0, y0, downTime, trace, deferredKey);
-            }
-        };
-        GESTURE.handBack = task;
+            };
+            g.handBackTask = task;
+        }
+        g.handBackGeneration = g.generation;
+        g.handBack = task;
         if (!view.postDelayed(task, GestureGate.HAND_BACK_MS)) {
-            GESTURE.handBack = null;
+            g.handBack = null;
             Log.w("归还任务未能排队（视图可能已 detach），这次长按浮层不会出现");
         }
     }
@@ -719,11 +722,18 @@ final class SlideHook {
 
         View view;
         Runnable handBack;
+        /** 复用的归还任务与它所属的手势生成号。 */
+        Runnable handBackTask;
+        int handBackGeneration;
         /**
          * 每按一次加一。队列里的旧归还任务靠它认出自己已经过期
          * （上一段事件流丢了 UP 时，旧任务会晚一步跑到现在这一下上）。
          */
         int generation;
+
+        boolean deferredGenerationValid() {
+            return handBackGeneration == generation;
+        }
 
         int moveCount;
         final int[] moveX = new int[MAX_MOVES];

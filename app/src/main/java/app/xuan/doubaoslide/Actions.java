@@ -132,37 +132,34 @@ final class Actions {
         }
     }
 
+    /** 倒序找第一个拿得到 InputConnection 的实例；零分配（旧版每次手势都拷贝一份 List）。 */
     private static InputConnection connection() {
-        List<Object> snapshot;
         synchronized (SERVICES) {
-            snapshot = new ArrayList<Object>(SERVICES);
-        }
-        for (int i = snapshot.size() - 1; i >= 0; i--) {
-            Object service = snapshot.get(i);
-            try {
-                Object candidate = getCurrentInputConnection(service);
-                if (candidate instanceof InputConnection) {
-                    return (InputConnection) candidate;
+            for (int i = SERVICES.size() - 1; i >= 0; i--) {
+                Object service = SERVICES.get(i);
+                try {
+                    Object candidate = getCurrentInputConnection(service);
+                    if (candidate instanceof InputConnection) {
+                        return (InputConnection) candidate;
+                    }
+                } catch (Throwable t) {
+                    // 某个实例拿不到连接是常态（未被绑定），继续问下一个。
+                    // 用 once 而不是逐次：每次手势都会走到这里，逐次打会把日志淹掉；
+                    // 一次不打又等于空 catch。按实例类型分开去重，一个坏实例压不掉另一个。
+                    Log.once("ic-" + service.getClass().getName(),
+                            "getCurrentInputConnection 失败：" + t);
                 }
-            } catch (Throwable t) {
-                // 某个实例拿不到连接是常态（未被绑定），继续问下一个。
-                // 用 once 而不是逐次：每次手势都会走到这里，逐次打会把日志淹掉；
-                // 一次不打又等于空 catch。按实例类型分开去重，一个坏实例压不掉另一个。
-                Log.once("ic-" + service.getClass().getName(),
-                        "getCurrentInputConnection 失败：" + t);
             }
         }
         return null;
     }
 
     static Context contextOf() {
-        List<Object> snapshot;
         synchronized (SERVICES) {
-            snapshot = new ArrayList<Object>(SERVICES);
-        }
-        for (int i = snapshot.size() - 1; i >= 0; i--) {
-            if (snapshot.get(i) instanceof Context) {
-                return (Context) snapshot.get(i);
+            for (int i = SERVICES.size() - 1; i >= 0; i--) {
+                if (SERVICES.get(i) instanceof Context) {
+                    return (Context) SERVICES.get(i);
+                }
             }
         }
         return null;
@@ -312,7 +309,7 @@ final class Actions {
     }
 
     static void haptic(View view) {
-        if (view == null) {
+        if (view == null || !Log.VIBRATE) {
             return;
         }
         try {

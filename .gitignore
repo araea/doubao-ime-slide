@@ -26,3 +26,6 @@ captures/
 
 # nlpm generated artifacts
 .claude/nlpm-history.json
+
+# 发布产物（由构建与发布脚本生成）
+dist/

@@ -38,9 +38,29 @@ final class Geometry {
     /** 底部内边距占视图高度的比例：{@code padding1x} 的下边距 1.25 × 3.0 = 3.75 px。 */
     private static final float BOTTOM_FRAC = 3.75f / 909f;
 
-    /** 滑动阈值占视图高度的比例：超过 GATE 才算滑动，超过 FIRE 才触发快捷键。 */
+    /** 滑动阈值占视图高度的比例（标准档）：超过 GATE 才算滑动，超过 FIRE 才触发快捷键。 */
     static final float GATE_FRAC = 12f / 909f;
     static final float FIRE_FRAC = 60f / 909f;
+
+    /**
+     * 三档灵敏度（视图高 909 时的像素 → 比例）。
+     * 稳：触发线 72px、死区 16px；标准：60/12；灵敏：48/8。
+     */
+    static float fireFrac(int sensitivity) {
+        switch (sensitivity) {
+            case Config.SENS_STEADY: return 72f / 909f;
+            case Config.SENS_QUICK: return 48f / 909f;
+            default: return FIRE_FRAC;
+        }
+    }
+
+    static float gateFrac(int sensitivity) {
+        switch (sensitivity) {
+            case Config.SENS_STEADY: return 16f / 909f;
+            case Config.SENS_QUICK: return 8f / 909f;
+            default: return GATE_FRAC;
+        }
+    }
 
     private static final String ROW1 = "qwertyuiop";
     /** 第 2 行中间 7 键；两端 a / l 单独占 15 权重。 */

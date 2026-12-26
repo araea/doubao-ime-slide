@@ -132,6 +132,24 @@ public class GeometryTest {
     // ---------- 阈值常量 ----------
 
     @Test
+    public void sensitivityLevelsMapToThresholds() {
+        // 三档在 909 高视图上的像素：稳 72/16、标准 60/12、灵敏 48/8
+        assertEquals(72, Math.round(H * Geometry.fireFrac(Config.SENS_STEADY)));
+        assertEquals(16, Math.round(H * Geometry.gateFrac(Config.SENS_STEADY)));
+        assertEquals(60, Math.round(H * Geometry.fireFrac(Config.SENS_STANDARD)));
+        assertEquals(12, Math.round(H * Geometry.gateFrac(Config.SENS_STANDARD)));
+        assertEquals(48, Math.round(H * Geometry.fireFrac(Config.SENS_QUICK)));
+        assertEquals(8, Math.round(H * Geometry.gateFrac(Config.SENS_QUICK)));
+        // 本机实测视图 1216x890：灵敏档触发线 47px（真机日志 fire>47）
+        assertEquals(47, Math.round(890 * Geometry.fireFrac(Config.SENS_QUICK)));
+        assertEquals(8, Math.round(890 * Geometry.gateFrac(Config.SENS_QUICK)));
+        // 未知档位回落到标准
+        assertEquals(Config.SENS_STANDARD, Config.sensitivityOf(null));
+        assertEquals(Config.SENS_STANDARD, Config.sensitivityOf("nope"));
+        assertEquals(Config.SENS_QUICK, Config.sensitivityOf("quick"));
+    }
+
+    @Test
     public void thresholdsScaleWithViewHeight() {
         // 文档与验收线都按 909 高写成 12px / 60px
         assertEquals(12, Math.round(H * Geometry.GATE_FRAC));

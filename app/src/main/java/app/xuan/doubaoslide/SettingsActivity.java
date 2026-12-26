@@ -1,72 +1,101 @@
 package app.xuan.doubaoslide;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CompoundButton;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import app.xuan.doubaoslide.ui.ActionRow;
+import app.xuan.doubaoslide.ui.CardLayout;
+import app.xuan.doubaoslide.ui.DiagnosticsCard;
+import app.xuan.doubaoslide.ui.HeaderView;
+import app.xuan.doubaoslide.ui.HelpSheet;
+import app.xuan.doubaoslide.ui.KeyboardCardView;
+import app.xuan.doubaoslide.ui.Palette;
+import app.xuan.doubaoslide.ui.SectionHeaderView;
+import app.xuan.doubaoslide.ui.SegmentedRow;
+import app.xuan.doubaoslide.ui.SnackbarView;
+import app.xuan.doubaoslide.ui.StatusCardView;
+import app.xuan.doubaoslide.ui.Themed;
+import app.xuan.doubaoslide.ui.ToggleRow;
+import app.xuan.doubaoslide.ui.Ui;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
 /**
- * 设置页：一个运行时开关 + 一屏诊断。
+ * 设置页：一张「现在成不成」的状态卡、一张手势键位图、几行偏好、可展开的诊断和帮助入口。
  *
- * <p><b>界面原则</b>：整页只在回答两件事——「怎么设」和「现在成不成」。上半是开关，
- * 一条线之后是状态句与详情。状态句排在第一个：这一页真正的问题是"注入成功了吗"，
- * 不该埋在版本号和路径后面。
- *
- * <p>颜色跟系统主题走，不自己发明配色；全页只有一个彩色元素（开关轨道）。
- * 规则线只画在"换了一件事说"的地方，不逐行画。等宽字体只给需要字符对齐的数据
- * （路径、pid、时间），版本号和大白话用系统字族。
- *
- * <p>这个 Activity 跑在**模块自己的进程**里，不在豆包进程里。设置写的是框架的
- * 远程配置（{@link XposedService#getRemotePreferences(String)}，libxposed API 102），
- * 由 LSPosed 转发给输入法进程；诊断文件由 {@link DiagReceiver} 落进本进程私有目录。
- * 打开本页时会经远程配置 ping 一次，让输入法进程当场回报当前状态（见 {@link #requestStatus}）。
+ * <p>跑在模块自己的进程里，经 libxposed service 读写框架远程配置；诊断文件由
+ * {@link DiagReceiver} 落进私有目录。整个界面由自绘视图组成：一屏 12 个 View，
+ * 颜色全部来自 {@link Palette}（shadcn 语义令牌的暖色变体），不依赖 AndroidX / Material。
  */
 public class SettingsActivity extends Activity {
 
-    /** 本 Activity 跑在模块自己的进程里、不是注入进程，没有 libxposed 日志出口，用系统日志。 */
     private static final String TAG = "DoubaoSlideSettings";
+    private static final String UI_PREFS = "ui";
+    private static final String KEY_APPEARANCE = "appearance";
 
-    // ------------------------------------------------------------------ 框架服务
+    private static final String REPO = "https://github.com/araea/doubao-ime-slide";
+    private static final String DOC_USAGE = REPO + "/blob/main/docs/usage.md";
+    private static final String DOC_ACCEPTANCE = REPO + "/blob/main/docs/acceptance.md";
 
-    /** LSPosed 服务；未绑定或已断开时为 null。 */
+    private static final String[] SENS_LABELS = {"稳", "标准", "灵敏"};
+
+    /** 单线程 IO：读诊断文件、查包版本、发 ping 都在这里做，主线程只负责首帧。 */
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor(new java.util.concurrent.ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "doubao-slide-ui-io");
+            t.setDaemon(true);
+            return t;
+        }
+    });
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final AtomicInteger refreshSeq = new AtomicInteger();
+
+    // ------------------------------------------------------------------ 框架服务（进程级）
+
     private static volatile XposedService sService;
-
-    /** 远程配置（null = 还没取到 / 服务未连接 / 框架不支持）。 */
     private static volatile SharedPreferences sRemotePrefs;
-
     private static boolean sServiceListenerRegistered;
-
-    /** 当前存活的设置页（一般只有一个）；服务状态变化时逐个通知。 */
     private static final CopyOnWriteArraySet<SettingsActivity> sWatchers =
             new CopyOnWriteArraySet<SettingsActivity>();
 
-    /**
-     * 注册 LSPosed 服务监听（每个进程只注册一次）。
-     *
-     * <p>LSPosed 在模块 App 进程启动时会经 {@code XposedProvider} 把服务 binder 送进来，
-     * 可能早于也可能晚于这里注册：早到的那份由 {@code XposedServiceHelper} 缓存在内部，
-     * {@code registerListener} 会立刻回放。
-     */
     private static void registerServiceListenerOnce() {
         synchronized (SettingsActivity.class) {
-            if (sServiceListenerRegistered) {
-                return;
-            }
+            if (sServiceListenerRegistered) return;
             sServiceListenerRegistered = true;
             XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
                 @Override
@@ -103,20 +132,13 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** 远程配置；服务未连接 / 框架不支持时返回 null。 */
     private static SharedPreferences remotePrefs() {
         XposedService service = sService;
-        if (service == null) {
-            return null;
-        }
+        if (service == null) return null;
         SharedPreferences p = sRemotePrefs;
-        if (p != null) {
-            return p;
-        }
+        if (p != null) return p;
         synchronized (SettingsActivity.class) {
-            if (sRemotePrefs != null) {
-                return sRemotePrefs;
-            }
+            if (sRemotePrefs != null) return sRemotePrefs;
             try {
                 if ((service.getFrameworkProperties() & XposedService.PROP_CAP_REMOTE) == 0) {
                     android.util.Log.w(TAG, "框架不支持远程配置（PROP_CAP_REMOTE 缺失）");
@@ -132,40 +154,77 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    // ------------------------------------------------------------------ 界面
+    // ------------------------------------------------------------------ 视图
 
-    private int colorAccent;
-    private int colorPrimary;
-    private int colorSecondary;
-    private int colorDivider;
+    private Palette palette;
+    private int appearance;
+    private SharedPreferences uiPrefs;
 
-    private Switch debugSwitch;
-    private TextView statusView;
-    private LinearLayout detailRows;
+    private FrameLayout root;
+    private View topFade;
+    private ScrollView scroll;
+    private LinearLayout content;
+    private HeaderView header;
+    private StatusCardView statusCard;
+    private KeyboardCardView keyboardCard;
+    private SectionHeaderView secGesture, secPrefs, secDiag, secMore;
+    private CardLayout prefsCard, moreCard;
+    private ToggleRow vibrateRow, debugRow;
+    private SegmentedRow sensRow, appearanceRow;
+    private DiagnosticsCard diagCard;
+    private ActionRow helpRow, updateRow, repoRow;
+    private TextView footer;
+    private HelpSheet helpSheet;
+    private SnackbarView snackbar;
+    private final List<Themed> themed = new ArrayList<Themed>();
 
-    /** 程序化 setChecked 会触发监听器，用这个标记把「回填」和「用户操作」分开。 */
     private boolean binding;
+
+    // 运行时状态
+    private String selfVersion = "?";
+    private int selfCode = 0;
+    private Diagnostics.Snapshot lastHb;
+    private boolean lastSettingsReady;
+    private ServerInfo lastServer = new ServerInfo();
+    private StatusCardView.Tone lastTone = StatusCardView.Tone.NEUTRAL;
+    private boolean checkingUpdate;
+    private UpdateChecker.Info lastUpdate;
+
+    private static final class ServerInfo {
+        String api = "";
+        String channel = "未连接 LSPosed 服务";
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         registerServiceListenerOnce();
-        resolveThemeColors();
+        uiPrefs = getSharedPreferences(UI_PREFS, MODE_PRIVATE);
+        appearance = uiPrefs.getInt(KEY_APPEARANCE, 0);
+        palette = Palette.resolve(appearance, getResources().getConfiguration());
+        setupWindow();
         setContentView(buildUi());
+        applySystemBars();
+        readOwnVersionAsync();
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         sWatchers.add(this);
-        // 诊断广播到达时立刻重读（DiagReceiver 与这里同进程）；只在页面可见时挂。
         DiagReceiver.setListener(new Runnable() {
             @Override
             public void run() {
                 refreshDiagnostics();
             }
         });
-        onServiceChanged();
+        refreshDiagnostics();
+        IO.execute(new Runnable() {
+            @Override
+            public void run() {
+                onServiceChangedOffMain();
+            }
+        });
     }
 
     @Override
@@ -175,31 +234,475 @@ public class SettingsActivity extends Activity {
         super.onStop();
     }
 
-    /** 服务状态或设置值变化后，把开关和诊断区一起刷新。 */
-    private void onServiceChanged() {
-        if (debugSwitch == null) {
+    @Override
+    public void onBackPressed() {
+        if (helpSheet != null && helpSheet.onBack()) {
             return;
         }
+        super.onBackPressed();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (appearance == 0) {
+            applyAppearance();
+        }
+    }
+
+    private void readOwnVersionAsync() {
+        IO.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                    final String vn = pi.versionName == null ? "?" : pi.versionName;
+                    final int vc = pi.versionCode;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            selfVersion = vn;
+                            selfCode = vc;
+                            if (footer != null) {
+                                footer.setText("为豆包输入法 26 键设计 · MIT · v" + selfVersion);
+                            }
+                            refreshDiagnostics();
+                        }
+                    });
+                } catch (Throwable t) {
+                    android.util.Log.w(TAG, "读取模块版本失败：" + t);
+                }
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ 窗口
+
+    private void setupWindow() {
+        Window w = getWindow();
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        w.setBackgroundDrawable(new ColorDrawable(palette.bg));
+    }
+
+    private void applySystemBars() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(palette.dark ? 0 : mask, mask);
+            }
+        } else {
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (!palette.dark) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            w.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    // ------------------------------------------------------------------ 界面
+
+    private <T extends View & Themed> T themed(T view) {
+        themed.add(view);
+        return view;
+    }
+
+    private View buildUi() {
+        root = new FrameLayout(this);
+        root.setBackgroundColor(palette.bg);
+
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        root.addView(scroll, slp);
+
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(Ui.dpi(this, 16), Ui.dpi(this, 8), Ui.dpi(this, 16), Ui.dpi(this, 28));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        header = themed(new HeaderView(this, palette, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                help().show();
+            }
+        }));
+        content.addView(header);
+
+        statusCard = themed(new StatusCardView(this, palette));
+        statusCard.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lastTone == StatusCardView.Tone.OK) manualRefresh();
+                else help().show();
+            }
+        });
+        StatusCardView.Model loading = new StatusCardView.Model();
+        loading.title = "正在读取";
+        loading.subtitle = "正在读取输入法进程状态…";
+        loading.tone = StatusCardView.Tone.NEUTRAL;
+        loading.statValues[0] = "—";
+        loading.statValues[1] = "—";
+        loading.statValues[2] = "—";
+        statusCard.setModel(loading);
+        addWithTop(statusCard, 6);
+
+        secGesture = themed(new SectionHeaderView(this, palette, "手势", "按住字母向下滑 · 松开触发"));
+        content.addView(secGesture);
+
+        keyboardCard = themed(new KeyboardCardView(this, palette));
+        content.addView(keyboardCard);
+
+        secPrefs = themed(new SectionHeaderView(this, palette, "偏好", null));
+        content.addView(secPrefs);
+
+        prefsCard = themed(new CardLayout(this, palette, 20f, 4f, 4f));
+        vibrateRow = themed(new ToggleRow(this, palette, "震动反馈", "触发快捷键时轻震一下"));
+        sensRow = themed(new SegmentedRow(this, palette, "下滑灵敏度", SENS_LABELS));
+        debugRow = themed(new ToggleRow(this, palette, "详细日志", "逐次写入 LSPosed 日志，即时生效"));
+        appearanceRow = themed(new SegmentedRow(this, palette, "外观", new String[]{"自动", "浅色", "深色"}));
+        prefsCard.addView(vibrateRow);
+        prefsCard.addView(sensRow);
+        prefsCard.addView(debugRow);
+        prefsCard.addView(appearanceRow);
+        content.addView(prefsCard);
+
+        secDiag = themed(new SectionHeaderView(this, palette, "诊断", null));
+        content.addView(secDiag);
+
+        diagCard = themed(new DiagnosticsCard(this, palette, new DiagnosticsCard.Actions() {
+            @Override
+            public void onRefresh() {
+                manualRefresh();
+            }
+
+            @Override
+            public void onCopy() {
+                copyDiagnostics();
+            }
+        }));
+        content.addView(diagCard);
+
+        secMore = themed(new SectionHeaderView(this, palette, "更多", null));
+        content.addView(secMore);
+
+        moreCard = themed(new CardLayout(this, palette, 20f, 2f, 2f));
+        helpRow = themed(new ActionRow(this, palette, "使用说明与常见问题", null, 0, true));
+        updateRow = themed(new ActionRow(this, palette, "检查更新", "点击检查", R.drawable.ic_refresh, false));
+        repoRow = themed(new ActionRow(this, palette, "GitHub 仓库", null, R.drawable.ic_external, false));
+        moreCard.addView(helpRow);
+        moreCard.addView(updateRow);
+        moreCard.addView(repoRow);
+        content.addView(moreCard);
+
+        footer = new TextView(this);
+        footer.setText("为豆包输入法 26 键设计 · MIT · v" + selfVersion);
+        footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        footer.setTypeface(Ui.tf(Ui.W_REGULAR));
+        footer.setTextColor(palette.mutedFg);
+        footer.setGravity(Gravity.CENTER);
+        footer.setIncludeFontPadding(false);
+        int fm = Ui.dpi(this, 18);
+        footer.setPadding(0, fm, 0, 0);
+        content.addView(footer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 顶部渐隐：内容滚到状态栏下时柔和淡出，不与状态栏图标打架。
+        topFade = new View(this);
+        topFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        topFade.setClickable(false);
+        root.addView(topFade, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dpi(this, 30), Gravity.TOP));
+
+        snackbar = new SnackbarView(this, palette);
+        FrameLayout.LayoutParams snackLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        snackLp.leftMargin = Ui.dpi(this, 16);
+        snackLp.rightMargin = Ui.dpi(this, 16);
+        snackLp.bottomMargin = Ui.dpi(this, 20);
+        root.addView(snackbar, snackLp);
+
+        wireRows();
+
+        final int baseSide = Ui.dpi(this, 16);
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int top, bottom;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout());
+                    top = i.top;
+                    bottom = i.bottom;
+                } else {
+                    top = insets.getSystemWindowInsetTop();
+                    bottom = insets.getSystemWindowInsetBottom();
+                }
+                scroll.setPadding(0, top, 0, 0);
+                ViewGroup.LayoutParams fadeLp = topFade.getLayoutParams();
+                fadeLp.height = top + Ui.dpi(SettingsActivity.this, 20);
+                topFade.setLayoutParams(fadeLp);
+                topFade.setBackground(fadeDrawable());
+                int width = root.getWidth();
+                int side = baseSide;
+                if (width > 0) {
+                    int maxContent = Ui.dpi(SettingsActivity.this, 560);
+                    if (width - maxContent > baseSide * 2) {
+                        side = (width - maxContent) / 2;
+                    }
+                }
+                content.setPadding(side, Ui.dpi(SettingsActivity.this, 8), side, bottom + Ui.dpi(SettingsActivity.this, 28));
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) snackbar.getLayoutParams();
+                lp.bottomMargin = bottom + Ui.dpi(SettingsActivity.this, 16);
+                snackbar.setLayoutParams(lp);
+                return insets;
+            }
+        });
+        return root;
+    }
+
+    private android.graphics.drawable.Drawable fadeDrawable() {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{palette.bg, Palette.alpha(palette.bg, 235), Palette.alpha(palette.bg, 0)});
+        g.setGradientType(android.graphics.drawable.GradientDrawable.LINEAR_GRADIENT);
+        // 前 70% 基本不透明，底部 30% 渐隐
+        try {
+            g.setGradientCenter(0.5f, 0.5f);
+        } catch (Throwable ignored) {
+            // 旧版本忽略中心点即可，颜色停靠点已经给出淡出效果。
+        }
+        return g;
+    }
+
+    /** 帮助面板按需创建：首帧不解析三分之一的文本与图标。 */
+    private HelpSheet help() {
+        if (helpSheet == null) {
+            helpSheet = new HelpSheet(this, palette, new HelpSheet.Links() {
+                @Override
+                public void onOpenRepo() {
+                    openUrl(REPO);
+                }
+
+                @Override
+                public void onOpenDocs() {
+                    openUrl(DOC_USAGE);
+                }
+
+                @Override
+                public void onOpenVerification() {
+                    openUrl(DOC_ACCEPTANCE);
+                }
+            });
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            int index = snackbar == null ? root.getChildCount() : root.indexOfChild(snackbar);
+            root.addView(helpSheet, index, lp);
+        }
+        return helpSheet;
+    }
+
+    private void addWithTop(View v, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dpi(this, topDp);
+        content.addView(v, lp);
+    }
+
+    private void wireRows() {
+        vibrateRow.setOnToggleListener(new ToggleRow.OnToggleListener() {
+            @Override
+            public void onToggle(boolean checked) {
+                if (!writeRemoteBoolean(Config.KEY_VIBRATE, checked)) {
+                    vibrateRow.setChecked(!checked);
+                    return;
+                }
+                refreshDiagnostics();
+            }
+        });
+        debugRow.setOnToggleListener(new ToggleRow.OnToggleListener() {
+            @Override
+            public void onToggle(boolean checked) {
+                if (!writeRemoteBoolean(Config.KEY_DEBUG, checked)) {
+                    debugRow.setChecked(!checked);
+                    return;
+                }
+                snackbar.show(checked ? "详细日志已开启 · 下一次按键生效" : "详细日志已关闭", null, null);
+                refreshDiagnostics();
+            }
+        });
+        sensRow.setOnSelectListener(new SegmentedRow.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                if (!writeRemoteString(Config.KEY_SENSITIVITY, Config.sensitivityKey(index))) {
+                    sensRow.setSelected(Config.sensitivityOf(currentPrefsString(
+                            Config.KEY_SENSITIVITY, Config.SENS_KEYS[Config.SENS_STANDARD])));
+                    return;
+                }
+                snackbar.show("灵敏度：" + SENS_LABELS[index], null, null);
+                refreshDiagnostics();
+            }
+        });
+        appearanceRow.setOnSelectListener(new SegmentedRow.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                appearance = index;
+                uiPrefs.edit().putInt(KEY_APPEARANCE, index).apply();
+                applyAppearance();
+            }
+        });
+        helpRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                help().show();
+            }
+        });
+        updateRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onUpdateClick();
+            }
+        });
+        repoRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openUrl(REPO);
+            }
+        });
+    }
+
+    private void applyAppearance() {
+        palette = Palette.resolve(appearance, getResources().getConfiguration());
+        Window w = getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(palette.bg));
+        root.setBackgroundColor(palette.bg);
+        for (Themed t : themed) {
+            t.setPalette(palette);
+        }
+        footer.setTextColor(palette.mutedFg);
+        if (topFade != null) topFade.setBackground(fadeDrawable());
+        if (helpSheet != null) helpSheet.setPalette(palette);
+        snackbar.setPalette(palette);
+        applySystemBars();
+    }
+
+    // ------------------------------------------------------------------ 设置读写
+
+    private void onServiceChanged() {
+        IO.execute(new Runnable() {
+            @Override
+            public void run() {
+                onServiceChangedOffMain();
+            }
+        });
+    }
+
+    /** 在 IO 线程读远程配置、发 ping，再把开关状态贴回主线程。 */
+    private void onServiceChangedOffMain() {
+        final SharedPreferences p = remotePrefs();
+        final boolean has = p != null;
+        final boolean vibrate = has ? p.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE)
+                : Config.DEFAULT_VIBRATE;
+        final boolean debug = has ? p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG)
+                : Config.DEFAULT_DEBUG;
+        final int sens = Config.sensitivityOf(has
+                ? p.getString(Config.KEY_SENSITIVITY, Config.SENS_KEYS[Config.SENS_STANDARD])
+                : null);
+        if (has) requestStatus(p);
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || statusCard == null) return;
+                binding = true;
+                vibrateRow.setChecked(vibrate);
+                debugRow.setChecked(debug);
+                sensRow.setSelected(sens);
+                appearanceRow.setSelected(appearance);
+                binding = false;
+                refreshDiagnostics();
+            }
+        });
+    }
+
+    private String currentPrefsString(String key, String def) {
         SharedPreferences p = remotePrefs();
-        binding = true;
-        debugSwitch.setEnabled(p != null);
-        debugSwitch.setChecked(p != null
-                ? p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG)
-                : Config.DEFAULT_DEBUG);
-        binding = false;
-        refreshDiagnostics();
-        // 刚打开页面 / 服务刚连上：向注入进程要一次最新状态。
-        if (p != null) {
-            requestStatus(p);
+        if (p == null) return def;
+        try {
+            return p.getString(key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    private boolean writeRemoteBoolean(String key, boolean value) {
+        SharedPreferences p = remotePrefs();
+        if (p == null) {
+            snackbar.show("设置通道未连接 · 在 LSPosed 中启用模块后重开本页", null, null);
+            return false;
+        }
+        try {
+            if (!p.edit().putBoolean(key, value).commit()) {
+                snackbar.show("写入设置失败，请稍后重试", null, null);
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "写远程配置失败：" + t);
+            snackbar.show("写入设置失败：" + t.getClass().getSimpleName(), null, null);
+            return false;
+        }
+    }
+
+    private boolean writeRemoteString(String key, String value) {
+        SharedPreferences p = remotePrefs();
+        if (p == null) {
+            snackbar.show("设置通道未连接 · 在 LSPosed 中启用模块后重开本页", null, null);
+            return false;
+        }
+        try {
+            if (!p.edit().putString(key, value).commit()) {
+                snackbar.show("写入设置失败，请稍后重试", null, null);
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "写远程配置失败：" + t);
+            snackbar.show("写入设置失败：" + t.getClass().getSimpleName(), null, null);
+            return false;
         }
     }
 
     // ------------------------------------------------------------------ 诊断查询
 
-    /**
-     * 诊断令牌：存在本 App 私有目录里，发给注入进程随广播带回（见 {@link DiagReceiver}）。
-     * 第一次打开设置页时生成。
-     */
     private String ensureDiagToken() {
         SharedPreferences local = getSharedPreferences(Config.PREFS, MODE_PRIVATE);
         String token = local.getString(Config.KEY_DIAG_TOKEN, null);
@@ -210,21 +713,11 @@ public class SettingsActivity extends Activity {
         return token;
     }
 
-    /**
-     * 让注入进程立刻回报一次当前状态。
-     *
-     * <p>为什么不让注入进程自己推送：HyperOS 上目标 App 没在运行时，显式广播会被
-     * {@code Security_WakePath Restrict} 静默跳过（dumpsys 里可见），只有本页进程活着
-     * 才收得到。所以由本页写远程配置的 {@link Config#KEY_DIAG_PING}，框架转发给注入进程，
-     * 注入进程再广播回来——那一刻本进程正活着，能送达。
-     */
     private void requestStatus(SharedPreferences p) {
         try {
             String token = ensureDiagToken();
-            SharedPreferences.Editor e = p.edit()
-                    .putLong(Config.KEY_DIAG_PING, System.currentTimeMillis());
+            SharedPreferences.Editor e = p.edit().putLong(Config.KEY_DIAG_PING, System.currentTimeMillis());
             if (!token.equals(p.getString(Config.KEY_DIAG_TOKEN, null))) {
-                // 注入进程的远程配置里还没有令牌：和 ping 同一次提交带过去。
                 e.putString(Config.KEY_DIAG_TOKEN, token);
             }
             if (!e.commit()) {
@@ -235,323 +728,181 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    // ------------------------------------------------------------------ 主题
-
-    private void resolveThemeColors() {
-        colorPrimary = themeColor(android.R.attr.textColorPrimary, 0xFF1A1A1A);
-        // 不用 ?android:attr/colorAccent：本机 MIUI 把 DeviceDefault 的强调色改成了灰，
-        // 开关"开"和"关"就只差拨杆位置。用自己定的赭石色。
-        colorAccent = getResources().getColor(R.color.accent, getTheme());
-        colorSecondary = themeColor(android.R.attr.textColorSecondary, 0xFF6B6B6B);
-        // 分割线用正文色的 10% 透明度，深浅色下都自然
-        colorDivider = (colorPrimary & 0x00FFFFFF) | 0x1A000000;
-    }
-
-    private int themeColor(int attr, int fallback) {
-        TypedValue tv = new TypedValue();
-        if (!getTheme().resolveAttribute(attr, tv, true)) {
-            return fallback;
-        }
-        if (tv.type >= TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= TypedValue.TYPE_LAST_COLOR_INT) {
-            return tv.data;
-        }
-        if (tv.resourceId != 0) {
-            return getResources().getColor(tv.resourceId, getTheme());
-        }
-        return fallback;
-    }
-
-    // ------------------------------------------------------------------ 布局
-
-    private View buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int side = dp(24);
-        root.setPadding(side, dp(28), side, dp(36));
-
-        TextView title = text(getString(R.string.app_name), 24, colorPrimary);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        root.addView(title);
-
-        TextView subtitle = text("按住字母下滑，执行复制、粘贴、剪切、全选、撤销。", 14, colorSecondary);
-        subtitle.setLineSpacing(dp(2), 1f);
-        root.addView(subtitle, paramsTop(dp(8)));
-
-        root.addView(buildSwitchRow(), paramsTop(dp(22)));
-
-        // 这条线分开两件事：上面是"怎么设"，下面是"现在怎么样"。
-        root.addView(hairline(), hairlineParams(dp(18), 0));
-
-        // 状态句。整页真正的问题是"注入成功了吗"，所以它排在第一个。
-        statusView = text("", 15, colorPrimary);
-        statusView.setLineSpacing(dp(5), 1f);
-        root.addView(statusView, paramsTop(dp(18)));
-
-        detailRows = new LinearLayout(this);
-        detailRows.setOrientation(LinearLayout.VERTICAL);
-        root.addView(detailRows, paramsTop(dp(10)));
-
-        root.addView(hairline(), hairlineParams(dp(22), 0));
-        TextView note = text(
-                "这些值由输入法进程上报，打开本页时会主动查询一次，仅供排障。设置经 LSPosed 的"
-                        + "远程配置下发给输入法进程；「设置通道」显示未连接时，开关改了传不过去。",
-                12, colorSecondary);
-        note.setLineSpacing(dp(3), 1f);
-        root.addView(note, paramsTop(dp(12)));
-
-        scroll.addView(root, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return scroll;
-    }
-
-    private View buildSwitchRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
-        row.setMinimumHeight(dp(52));
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(text("详细日志", 15, colorPrimary));
-
-        TextView desc = text("每次按键都写入 LSPosed 日志。改完立刻生效，不用重启输入法。",
-                13, colorSecondary);
-        desc.setLineSpacing(dp(2), 1f);
-        col.addView(desc, paramsTop(dp(3)));
-
-        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        debugSwitch = new Switch(this);
-        debugSwitch.setShowText(false);            // 文字放在左边，开关只要拨杆
-        // 平台默认的轨道在深浅两套主题里都是灰的，"开"和"关"只靠拨杆位置区分，
-        // 一瞥之下容易读错。接系统强调色，状态就一眼可辨。
-        // 轨道与拨杆用同一套状态色：开=赭石底+白拨杆，关=浅灰底+灰拨杆。
-        // 只上轨道的话，MIUI 默认的蓝色拨杆会跟赭石撞色。
-        debugSwitch.setTrackTintList(new android.content.res.ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{colorAccent, (colorPrimary & 0x00FFFFFF) | 0x33000000}));
-        // 拨杆始终是白的：状态只由轨道颜色和拨杆位置表达，少一个变量。
-        // （不设的话 MIUI 会给一个系统蓝的拨杆，跟赭石撞色。）
-        debugSwitch.setThumbTintList(new android.content.res.ColorStateList(
-                new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{0xFFFFFFFF, 0xFFFFFFFF}));
-        SharedPreferences p = remotePrefs();
-        debugSwitch.setChecked(p != null
-                ? p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG)
-                : Config.DEFAULT_DEBUG);
-        debugSwitch.setEnabled(p != null);
-        debugSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+    private void manualRefresh() {
+        IO.execute(new Runnable() {
             @Override
-            public void onCheckedChanged(CompoundButton button, boolean checked) {
-                if (binding) {
-                    return;
-                }
-                apply(checked);
+            public void run() {
+                final SharedPreferences p = remotePrefs();
+                if (p != null) requestStatus(p);
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        refreshDiagnostics();
+                        snackbar.show(p == null ? "设置通道未连接，无法查询输入法进程"
+                                : "已向输入法进程查询最新状态", null, null);
+                    }
+                });
             }
         });
-        LinearLayout.LayoutParams sw = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sw.leftMargin = dp(16);
-        row.addView(debugSwitch, sw);
-
-        // 整行可点，不只靠那个小拨杆
-        row.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (debugSwitch.isEnabled()) {
-                    debugSwitch.toggle();
-                }
-            }
-        });
-        return row;
     }
 
-    /** 发丝线。高度必须是固定值——用 WRAP_CONTENT 会被撑满整屏。 */
-    private View hairline() {
-        View v = new View(this);
-        v.setBackgroundColor(colorDivider);
-        return v;
-    }
-
-    private LinearLayout.LayoutParams hairlineParams(int topMarginDp, int insetLeftDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
-        lp.topMargin = topMarginDp;
-        lp.leftMargin = insetLeftDp;
-        return lp;
-    }
-
-    private TextView text(String s, int sp, int color) {
-        TextView tv = new TextView(this);
-        tv.setText(s);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        tv.setTextColor(color);
-        tv.setGravity(Gravity.START);
-        return tv;
-    }
-
-    private LinearLayout.LayoutParams paramsTop(int topMarginDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = topMarginDp;
-        return lp;
-    }
-
-    private int dp(int v) {
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
-    }
-
-    // ------------------------------------------------------------------ 写入
-
-    private void apply(boolean value) {
-        SharedPreferences p = remotePrefs();
-        if (p == null) {
-            // 没有设置通道：把开关拨回去，不要把用户的选择悄悄吞掉。
-            onServiceChanged();
-            return;
-        }
-        try {
-            // commit 而不是 apply：框架服务要立刻收到更新，紧接着还要按新值刷新本页。
-            boolean ok = p.edit().putBoolean(Config.KEY_DEBUG, value).commit();
-            if (!ok) {
-                android.util.Log.w(TAG, "写远程配置失败（框架服务不可达）");
-            }
-        } catch (Throwable t) {
-            android.util.Log.w(TAG, "写远程配置异常：" + t);
-        }
-        refreshDiagnostics();
-    }
-
-    // ------------------------------------------------------------------ 诊断
-
+    /** 主线程入口：把文件读取、包查询、远程配置快照丢给 IO 线程，按序号丢弃过期结果。 */
     private void refreshDiagnostics() {
-        if (detailRows == null || statusView == null) {
-            return;
-        }
-        detailRows.removeAllViews();
+        if (statusCard == null) return;
+        final int seq = refreshSeq.incrementAndGet();
+        IO.execute(new Runnable() {
+            @Override
+            public void run() {
+                final Diagnostics.Snapshot hb = Diagnostics.read(getFilesDir());
+                final String imeVersion = versionOf(Diagnostics.IME_PKG);
+                final SharedPreferences p = remotePrefs();
+                final boolean settingsReady = p != null;
+                final ServerInfo server = new ServerInfo();
+                XposedService svc = sService;
+                String api = "";
+                if (svc == null) {
+                    server.channel = "未连接 LSPosed 服务";
+                } else if (p == null) {
+                    server.channel = "已连接，但框架不支持远程配置";
+                } else {
+                    try {
+                        api = String.valueOf(svc.getApiVersion());
+                        server.api = api;
+                        server.channel = "已连接 · API " + api;
+                    } catch (Throwable t) {
+                        server.channel = "已连接（读取版本失败）";
+                    }
+                }
+                final boolean vibrateOn = p == null ? Config.DEFAULT_VIBRATE
+                        : p.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
+                final boolean debugOn = p == null ? Config.DEFAULT_DEBUG
+                        : p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG);
+                final int sensIndex = Config.sensitivityOf(p == null ? null
+                        : p.getString(Config.KEY_SENSITIVITY, Config.SENS_KEYS[Config.SENS_STANDARD]));
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || statusCard == null) return;
+                        if (seq != refreshSeq.get()) return;
+                        applyDiagnostics(hb, imeVersion, settingsReady, server, vibrateOn,
+                                debugOn, sensIndex);
+                    }
+                });
+            }
+        });
+    }
 
-        SharedPreferences p = remotePrefs();
-        Diagnostics.Snapshot hb = Diagnostics.read(getFilesDir());
+    private void applyDiagnostics(final Diagnostics.Snapshot hb, final String imeVersion,
+                                  final boolean settingsReady, final ServerInfo server,
+                                  final boolean vibrateOn, final boolean debugOn,
+                                  final int sensIndex) {
+        lastHb = hb;
+        lastSettingsReady = settingsReady;
+        lastServer = server;
+        String imeLabel = imeVersion == null ? "豆包输入法 未安装" : "豆包输入法 " + imeVersion;
 
-        statusView.setText(statusSentence(hb, p != null));
-        // 没注入时这句要弱下来，别让人以为出现了错误；注入成功才是正文色。
-        statusView.setTextColor(hb.found ? colorPrimary : colorSecondary);
+        boolean hookedBad = hb.found && hb.hookedKnown && !hb.hooked;
+        boolean svcBad = hb.found && hb.svcKnown && !hb.svc;
+        boolean fireBad = isBrokenFire(hb.fireResult);
 
-        String self = versionOf(getPackageName());
-        addRow("模块", self == null ? "读取失败" : self, false);
-        String ime = versionOf(Diagnostics.IME_PKG);
-        addRow("豆包输入法", ime == null ? "未安装或读取失败" : ime, false);
-        String current;
-        if (p == null) {
-            current = sService != null ? "远程配置不可用" : "设置通道未连接";
-        } else if (p.contains(Config.KEY_DEBUG)) {
-            current = p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG)
-                    ? "开，已保存" : "关，已保存";
+        StatusCardView.Model m = new StatusCardView.Model();
+        m.age = hb.found ? hb.ageText : "尚无记录";
+        m.statValues[0] = !hb.found ? "—" : !hb.hookedKnown ? "未知" : hb.hooked ? "已挂载" : "未挂载";
+        m.statValues[1] = !hb.found ? "—" : !hb.svcKnown ? "未知" : hb.svc ? "就绪" : "未就绪";
+        String fireSummary = hb.fireSummary();
+        m.statValues[2] = fireSummary.length() > 0 ? fireSummary : "—";
+
+        if (hb.error != null) {
+            m.tone = StatusCardView.Tone.DANGER;
+            m.title = "诊断读取失败";
+            m.subtitle = hb.error;
+        } else if (!hb.found) {
+            m.tone = StatusCardView.Tone.WARN;
+            m.title = "未接入";
+            m.subtitle = "在 LSPosed 中启用本模块并勾选「豆包输入法」，然后重启输入法";
+        } else if (hookedBad) {
+            m.tone = StatusCardView.Tone.DANGER;
+            m.title = "钩子未挂载";
+            m.subtitle = "豆包输入法的触摸接口已变化，手势不会触发；请更新模块";
+        } else if (svcBad) {
+            m.tone = StatusCardView.Tone.WARN;
+            m.title = "动作通道未就绪";
+            m.subtitle = "手势能识别，快捷键不会执行；重启输入法或手机后再试";
+        } else if (fireBad) {
+            m.tone = StatusCardView.Tone.WARN;
+            m.title = "上次执行失败";
+            m.subtitle = fireSummary + (hb.fireTime.length() > 0 ? " · " + hb.fireTime : "")
+                    + "；动作通道可能已断开，重启输入法试试";
         } else {
-            current = "还没写入过，用的是默认值";
+            m.tone = StatusCardView.Tone.OK;
+            m.title = "运行中";
+            m.pulse = true;
+            String apiPart = server.api.length() > 0 ? " · LSPosed API " + server.api : "";
+            m.subtitle = imeLabel + apiPart
+                    + (settingsReady ? "" : " · 设置通道未连接，打开 LSPosed 后重开本页");
         }
-        addRow("当前值", current, false);
-        addRow("最近快捷键", hb.fireText == null ? "还没有执行过" : hb.fireText, true);
-        addRow("设置通道", channelState(p), true);
-        addRow("键盘进程", hb.detail, true);
-    }
+        lastTone = m.tone;
+        statusCard.setModel(m);
 
-    /**
-     * 页面最上面那句话：模块此刻**能不能干活**。
-     *
-     * <p>不拿版本号当判据——版本是代理信号，豆包每发一个小版本就误报，
-     * 而手势未必真的坏了。这里只用输入法进程报上来的运行时事实：
-     * 钩子挂上没、动作通道接上没、上一次快捷键执行到了哪一步。
-     *
-     * <p>四种失败各说各的话，因为修法完全不同：
-     * 没注入要去 LSPosed 里开；钩子没挂上说明豆包改了钩子目标；
-     * 动作通道没接上说明 ImeService 变了；执行失败说明调用链断了。
-     */
-    private String statusSentence(Diagnostics.Snapshot hb, boolean settingsReady) {
+        // 诊断卡
+        boolean allGood = m.tone == StatusCardView.Tone.OK && settingsReady;
+        String summary;
+        int toneColor;
         if (!hb.found) {
-            return "还没有记录到模块注入键盘进程。在 LSPosed 里启用本模块、"
-                    + "作用域勾上「豆包输入法」，然后重启一次输入法。";
+            summary = "尚未接入";
+            toneColor = palette.warning;
+        } else if (m.tone == StatusCardView.Tone.OK) {
+            summary = allGood ? "一切正常" : "运行正常 · 设置通道未连接";
+            toneColor = allGood ? palette.success : palette.warning;
+        } else {
+            summary = "需要关注";
+            toneColor = m.tone == StatusCardView.Tone.DANGER ? palette.danger : palette.warning;
         }
-        StringBuilder sb = new StringBuilder();
-        sb.append("模块已注入键盘进程，最后一次是 ").append(hb.ageText).append("。");
-        if (!settingsReady) {
-            sb.append("\n但设置通道未连接——开关改了也传不过去。");
+        boolean sensKnown = settingsReady;
+
+        String[] labels = {"模块", "豆包输入法", "键盘进程", "心跳", "进程", "最近快捷键", "设置通道", "配置"};
+        String[] values = new String[labels.length];
+        values[0] = selfVersion + " (" + selfCode + ")";
+        values[1] = imeVersion == null ? "未安装" : imeVersion;
+        if (hb.found) {
+            StringBuilder proc = new StringBuilder(hb.pid.length() > 0 ? hb.pid : "pid=—");
+            if (hb.hookedKnown) proc.append(" · hooked=").append(hb.hooked);
+            if (hb.svcKnown) proc.append(" · svc=").append(hb.svc);
+            values[2] = proc.toString();
+            values[3] = (hb.heartbeatTime.length() > 0 ? hb.heartbeatTime + " · " : "") + hb.ageText;
+            values[4] = "共 " + hb.processCount + " 个进程写过";
+        } else {
+            values[2] = "无记录";
+            values[3] = "无记录";
+            values[4] = "无记录";
         }
-        // 钩子没挂上：进程在、手势不在，而"注入成功"这句话会把人往错的方向引。
-        if (hb.hookedKnown && !hb.hooked) {
-            sb.append("\n但手势钩子没挂上——豆包输入法的触摸接口变了，"
-                    + "模块抓不到按键，下滑不会触发。");
-        } else if (hb.svcKnown && !hb.svc) {
-            // 钩子挂上了但动作通道没接上：手势判得出来，快捷键执行不了。
-            sb.append("\n但动作通道没接上——手势能判出来，快捷键不会执行。");
-        } else if (isBrokenFire(hb.fireResult)) {
-            // 运行时证据：上一次快捷键确实执行失败了，且失败在模块这一侧。
-            sb.append("\n上一次快捷键没执行成功（").append(hb.fireText)
-                    .append("）——动作通道可能已经不通了。");
-        }
-        return sb.toString();
+        values[5] = hb.fireAction != null
+                ? hb.fireSummary() + (hb.fireTime.length() > 0 ? " · " + hb.fireTime : "")
+                : "还没有执行过";
+        values[6] = server.channel;
+        values[7] = "震动 " + (vibrateOn ? "开" : "关")
+                + " · 灵敏度 " + (sensKnown ? SENS_LABELS[sensIndex] : "—")
+                + " · 日志 " + (debugOn ? "开" : "关")
+                + (hb.error != null ? " · 读取异常" : "");
+        diagCard.setContent(summary, toneColor, labels, values);
     }
 
-    /**
-     * 执行结果里哪些属于"模块坏了"。
-     *
-     * <p>{@code ok} 正常；{@code editor} 是编辑器自己拒绝（没选区时复制、空撤销栈时撤销），
-     * 日常就会发生，**不能报警**——把它当故障和拿版本号当判据是同一个错误。
-     */
+    private boolean currentPrefsBool(String key, boolean def) {
+        SharedPreferences p = remotePrefs();
+        if (p == null) return def;
+        try {
+            return p.getBoolean(key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
     private static boolean isBrokenFire(String result) {
         return "nochannel".equals(result) || "noresid".equals(result)
                 || "exception".equals(result);
     }
 
-    /** 设置通道的状态行：服务连没连上、框架支不支持远程配置。 */
-    private String channelState(SharedPreferences p) {
-        XposedService service = sService;
-        if (service == null) {
-            return "未连接 LSPosed 服务（在 LSPosed 里启用本模块后重开此页）";
-        }
-        if (p == null) {
-            return "已连接，但框架不支持远程配置";
-        }
-        try {
-            return "已连接 LSPosed 服务（API " + service.getApiVersion() + "）";
-        } catch (Throwable t) {
-            return "已连接 LSPosed 服务（读取版本失败：" + t + "）";
-        }
-    }
-
-    private void addRow(String label, String value, boolean mono) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(7), 0, dp(7));
-
-        TextView l = text(label, 13, colorSecondary);
-        l.setWidth(dp(88));
-        l.setPadding(0, dp(1), dp(8), 0);
-        row.addView(l);
-
-        TextView v = text(value, mono ? 12 : 13, mono ? colorSecondary : colorPrimary);
-        if (mono) {
-            v.setTypeface(Typeface.MONOSPACE);
-            v.setTextIsSelectable(true);
-        }
-        v.setLineSpacing(dp(3), 1f);
-        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        detailRows.addView(row);
-    }
-
-    /**
-     * 读已安装包的版本号。
-     *
-     * @return 版本号；**没装**返回 {@code null}；读取出异常也返回 {@code null}，
-     *         但会记一行日志——区分"没装"和"读不到"靠日志，不靠往返回值里塞哨兵字符串
-     *         （哨兵和真版本号混在同一个通道里，调用方迟早会把"读取失败"当成版本号用）。
-     */
     private String versionOf(String pkg) {
         try {
             return getPackageManager().getPackageInfo(pkg, 0).versionName;
@@ -561,6 +912,110 @@ public class SettingsActivity extends Activity {
         } catch (Throwable t) {
             android.util.Log.w(TAG, "读取 " + pkg + " 版本号失败：" + t);
             return null;
+        }
+    }
+
+    // ------------------------------------------------------------------ 操作
+
+    private void copyDiagnostics() {
+        if (lastHb == null) refreshDiagnostics();
+        SharedPreferences p = remotePrefs();
+        boolean vibrate = p == null ? Config.DEFAULT_VIBRATE
+                : p.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
+        boolean debug = p == null ? Config.DEFAULT_DEBUG
+                : p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG);
+        int sens = Config.sensitivityOf(p != null ? p.getString(Config.KEY_SENSITIVITY,
+                Config.SENS_KEYS[Config.SENS_STANDARD]) : null);
+        StringBuilder sb = new StringBuilder();
+        sb.append("豆包下滑快捷键 诊断报告\n");
+        sb.append("模块: ").append(selfVersion).append(" (").append(selfCode).append(")\n");
+        sb.append("设备: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                .append(" / Android ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("豆包输入法: ").append(versionOf(Diagnostics.IME_PKG)).append("\n");
+        sb.append("状态: ").append(statusLabel(lastTone)).append("\n");
+        sb.append("设置通道: ").append(lastServer.channel).append("\n");
+        if (lastHb != null) {
+            sb.append("键盘进程: ").append(lastHb.found
+                    ? (lastHb.pid + " hooked=" + lastHb.hooked + " svc=" + lastHb.svc)
+                    : "无记录").append("\n");
+            sb.append("心跳: ").append(lastHb.found
+                    ? (lastHb.heartbeatTime + " （" + lastHb.ageText + "）共 " + lastHb.processCount + " 个进程")
+                    : "无记录").append("\n");
+            sb.append("最近快捷键: ").append(lastHb.fireAction != null
+                    ? lastHb.fireSummary() + " @ " + lastHb.fireTime : "还没有执行过").append("\n");
+        }
+        sb.append("配置: 震动=").append(vibrate ? "开" : "关")
+                .append(" 灵敏度=").append(SENS_LABELS[sens])
+                .append(" 日志=").append(debug ? "开" : "关").append("\n");
+        sb.append("仓库: ").append(REPO);
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) {
+                snackbar.show("无法访问剪贴板", null, null);
+                return;
+            }
+            cm.setPrimaryClip(ClipData.newPlainText("doubao-slide-diagnostics", sb.toString()));
+            snackbar.show("诊断信息已复制", null, null);
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "复制诊断失败：" + t);
+            snackbar.show("复制失败：" + t.getClass().getSimpleName(), null, null);
+        }
+    }
+
+    private static String statusLabel(StatusCardView.Tone tone) {
+        switch (tone) {
+            case OK:
+                return "运行中";
+            case WARN:
+                return "需要关注";
+            case DANGER:
+                return "异常";
+            default:
+                return "未知";
+        }
+    }
+
+    private void onUpdateClick() {
+        if (lastUpdate != null && lastUpdate.versionCode > selfCode) {
+            openUrl(lastUpdate.url);
+            return;
+        }
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        updateRow.setValue("检查中…");
+        UpdateChecker.check(new UpdateChecker.Callback() {
+            @Override
+            public void onResult(final UpdateChecker.Info info, final String error) {
+                checkingUpdate = false;
+                if (error != null) {
+                    updateRow.setValue("检查失败");
+                    snackbar.show("检查更新失败：" + error, null, null);
+                    return;
+                }
+                lastUpdate = info;
+                if (info.versionCode > selfCode) {
+                    updateRow.setValue("有新版 v" + info.versionName);
+                    snackbar.show("发现新版本 v" + info.versionName, "下载", new Runnable() {
+                        @Override
+                        public void run() {
+                            openUrl(info.url);
+                        }
+                    });
+                } else {
+                    updateRow.setValue("已是最新");
+                    snackbar.show("已是最新版本 v" + selfVersion, null, null);
+                }
+            }
+        });
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "打开链接失败：" + t);
+            snackbar.show("没有可用的浏览器", null, null);
         }
     }
 }

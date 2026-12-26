@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    libxposed 模块清单。LSPosed 从 APK 里的 META-INF/xposed/module.prop 认出模块，
-    从 META-INF/xposed/java_init.list 找到入口类，作用域来自 scope.list（staticScope）。
+    libxposed 模块清单。LSPosed 从 META-INF/xposed/module.prop 认出模块，
+    从 java_init.list 找到入口类，作用域来自 scope.list（staticScope）。
 
-    导出组件（见 ACCEPTANCE「导出面」一栏）：
+    导出组件：
       - SettingsActivity：桌面入口（设置页）
-      - XposedProvider：合并自 io.github.libxposed:service，框架用它转发服务 binder
-      - DiagReceiver：诊断接收端，只收显式组件广播，发送方凭远程配置里的令牌校验，见该类注释
+      - XposedProvider：合并自 io.github.libxposed:service，框架转发服务 binder
+      - DiagReceiver：诊断接收端，只收显式组件广播，发送方凭远程配置里的令牌校验
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 「检查更新」读取阿里云镜像上的 latest.json；只在用户点按时联网。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- targetSdk 30+ 的包可见性：不加这一段，设置页会显示"豆包输入法 未安装"。 -->
     <queries>
@@ -19,7 +22,9 @@
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher">
+        android:roundIcon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="false"
+        android:supportsRtl="true">
 
         <!-- 设置页：装完 APK 后从桌面图标打开。它跑在模块自己的进程里，
              通过 libxposed service 读写框架的远程配置（见 Config）。 -->
@@ -27,6 +32,7 @@
             android:name=".SettingsActivity"
             android:exported="true"
             android:label="@string/app_name_short"
+            android:configChanges="uiMode"
             android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -34,8 +40,8 @@
             </intent-filter>
         </activity>
 
-        <!-- 诊断接收端：输入法进程（libxposed 远程通道在注入侧只读）把心跳与
-             快捷键执行结果报回来。只收显式组件广播，发送方凭远程配置里的令牌校验，见 DiagReceiver。 -->
+        <!-- 诊断接收端：输入法进程把心跳与快捷键执行结果报回来。只收显式组件广播，
+             发送方凭远程配置里的令牌校验，见 DiagReceiver。 -->
         <receiver
             android:name=".DiagReceiver"
             android:exported="true"

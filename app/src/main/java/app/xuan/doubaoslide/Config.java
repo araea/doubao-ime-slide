@@ -28,6 +28,19 @@ final class Config {
 
     static final String KEY_DEBUG = "debug";
 
+    /** 触发快捷键时是否震动反馈（注入侧读）。 */
+    static final String KEY_VIBRATE = "vibrate";
+
+    /** 下滑灵敏度档位：steady / standard / quick（注入侧读）。 */
+    static final String KEY_SENSITIVITY = "sensitivity";
+
+    static final boolean DEFAULT_VIBRATE = true;
+
+    static final int SENS_STEADY = 0;
+    static final int SENS_STANDARD = 1;
+    static final int SENS_QUICK = 2;
+    static final String[] SENS_KEYS = {"steady", "standard", "quick"};
+
     /** 注入进程往这个文件追加一行，设置页读它来显示「最近注入」。 */
     static final String HEARTBEAT = "heartbeat.log";
 
@@ -80,10 +93,24 @@ final class Config {
     /**
      * 配置读不到时的默认值。
      *
-     * <p><b>交付包也保持 {@code true}</b>（2026-10-28 决定）：日志留着，出问题时设置页与
-     * LSPosed 日志里都有线索；嫌吵的人在设置页拨掉即可。发布清单核对的是这一行。
+     * <p>2.0.0 起默认关闭：逐键日志会在每次触摸时拼字符串并走框架日志通道，热路径上白白
+     * 花 CPU。排障时在设置页一键打开，下一次按键即生效（不用重启输入法）。
      */
-    static final boolean DEFAULT_DEBUG = true;
+    static final boolean DEFAULT_DEBUG = false;
+
+    /** 把注入侧读到的字符串规整为档位下标；未知值回落到标准。 */
+    static int sensitivityOf(String value) {
+        if (value == null) return SENS_STANDARD;
+        for (int i = 0; i < SENS_KEYS.length; i++) {
+            if (SENS_KEYS[i].equals(value)) return i;
+        }
+        return SENS_STANDARD;
+    }
+
+    static String sensitivityKey(int index) {
+        if (index < 0 || index >= SENS_KEYS.length) return SENS_KEYS[SENS_STANDARD];
+        return SENS_KEYS[index];
+    }
 
     private Config() {
     }
