@@ -52,7 +52,7 @@
 | 模块 | `app.xuan.doubaoslide`。第 1–16 项在 1.0.0 上测；第 17–20 项在 1.0.1（versionCode 2）上测；第 21–25 项在「1.0.1 + `GestureGate` 重构」上测；第 26–36 项在 1.0.1 + 后续修复上测；第 37–53 项在 1.1.0（versionCode 3，含设置页）上测；第 54 项在 1.1.1（versionCode 5）上测；第 56 项在 1.1.1（versionCode 5，含 7 参兼容改动）上测；第 57–58 项在 1.2.0（versionCode 6，libxposed API 102）上测 |
 | LSPosed | 2.2.2 (7954)。第 1–56 项在 2.2.0-it 上测（当时模块带 “legacy” 标签）；第 57–58 项起在 2.2.2 + libxposed API 102 上测 |
 | 键盘视图 | 第 1–58 项：1080×909，视图顶边在屏幕 y=1401。第 59–64 项：1216×890，视图顶边 y=1649（1216×2640 屏，476dpi） |
-| 2.0.0 验证设备 | PLZ110（Android 17 / API 37，1216×2640 @476dpi）。第 59–64 项在 2.0.0（versionCode 7）上测 |
+| 2.0.0 验证设备 | OnePlus PLZ110（Android 17 / API 37，1216×2640 @476dpi）。第 59–64 项在 2.0.0（versionCode 7）上测 |
 
 ## 三、结果
 
@@ -122,6 +122,7 @@
 | 61 | 2.0.0 手势回归（Android 17 / 1216×890） | 系统设置搜索框：轻点 C → `DOWN 470,579 view=1216x890 kbd=0 字母=c`、`补发手势：c moves=0 dy=0`，`uiautomator dump` 输入框 `text="c"`；同页下滑 A 120px → `performContextMenuAction(selectAll, 16908319)`、`手势 a -> selectAll ok=true dy=120 (fire>47)`、`诊断上报 fire：… selectAll result=ok`，`fire.log` 追加 `selectAll result=ok`。长按浮层、多指与上滑未在 2.0.0 上重拍，但判定逻辑未改且有 33 项单测锁定 | modules.log + `uiautomator dump` + `fire.log` + 单测 | A（轻点/下滑/诊断）/ B（未重测项） |
 | 62 | 交互、帮助与边界路径 | 点 `?` 帮助面板自底部滑出（含「怎么用 / 没反应？/ 小提示」与三个外链），按返回键收起并停留在设置页；诊断卡点标题展开 8 行数据与两个按钮；点「复制诊断」出现提示条「诊断信息已复制」，系统剪贴板内容被豆包输入法读取为剪贴板候选（键盘工具栏出现「豆包下滑快捷键… / 2.0.0」）；部署前点「检查更新」显示「检查失败」与提示条 `HTTP 404`，进程不崩 | 真机截屏 + `uiautomator dump` + 日志 | A |
 | 63 | 性能对比（旧 1.2.0 → 新 2.0.0） | 同机同流程：`am start -W` 6 次冷启动中位 122 → 109ms（旧 138/98/134/118/119/125，新 77/113/124/101/123/105）；`uiautomator dump` 节点 36 → 25；3 轮上下滑动 `dumpsys gfxinfo`：旧 223 帧 p99 8ms，新 479 帧（呼吸环动画在画）p99 5ms，两者 0 掉帧；`tools/bench/run.sh` 纯 JVM 热路径旧 ~4.1–4.4 ns/手势，新 ~3.1–3.3 ns/手势；新热路径连接查找零分配、长按归还 Runnable 复用、默认关闭逐键日志；APK 52 → 105 KB | `am start -W`、`gfxinfo`、`uiautomator dump`、`tools/bench/run.sh` | A |
+| 64 | 阿里云镜像、更新检查与发布链路 | `deploy/publish-aliyun.sh` 经 `ssh bot` 安装 Caddy 路由（`deploy/50-doubao-ime-slide.caddy`）并原子上传 APK / 静态页 / 清单：`DoubaoSlide-2.0.0.apk` 105,003 B sha256 `689e0e24…` 与 GitHub Release 资产摘要、HTTPS 回读逐字节一致；`DoubaoSlide-2.0.0.apk` 响应 `Cache-Control: public, max-age=31536000, immutable` 与 `application/vnd.android.package-archive`，`latest.json` 与首页 `no-cache`，CSP `script-src 'none'`；真机设置页点「检查更新」经 HTTPS 读取清单后显示「已是最新」与提示条「已是最新版本 v2.0.0」（证书校验通过）；`--site-only` 重发静态页不触碰 APK；云端无守护进程，仅只读静态分发 + Caddy 缓存 | GitHub Release API + `curl` 头与字节比对 + 真机截屏 | A |
 
 ## 四、未达标与受限项
 

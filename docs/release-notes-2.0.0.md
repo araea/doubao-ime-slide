@@ -30,4 +30,4 @@
 - **签名与上游原版不同**：从其他签名版本切换时请先卸载旧版。
 - 重装 APK 后请重启输入法（`am force-stop com.bytedance.android.doubaoime` 后执行
   `ime set com.bytedance.android.doubaoime/.ImeService`，或直接重启手机）。
-- 已验证：Xiaomi 14 Pro · Android 17 · LSPosed 2.2.2 · 豆包输入法 1.5.11；1.5.3 / 1.5.6 沿用同一 `nativeTouch` 签名契约。
+- 已验证：OnePlus PLZ110 · Android 17 · LSPosed 2.2.2 · 豆包输入法 1.5.11；1.5.3 / 1.5.6 沿用同一 `nativeTouch` 签名契约。

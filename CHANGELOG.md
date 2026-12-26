@@ -11,7 +11,7 @@
 - **性能**：热路径零分配（默认无逐键日志、连接查找不拷贝列表、复用归还任务）；诊断与包查询迁移到 IO 线程；纯判定 4.1 → 3.2ns/手势；滚动帧 p99 8 → 5ms 零掉帧；冷启动中位 122 → 109ms。
 - **图标**：新自适应图标（暖墨底、键帽 + 箭头 + 赭石基线）与 17 个 Lucide 线性图标；最小 26 控件，无 AndroidX / Material 依赖。
 - **文档与发布**：README 精简为入口页，新增 `docs/`（使用、设计、架构、开发、验收、逆向、历史）；静态下载页 + 阿里云镜像（Caddy immutable APK、no-cache 清单、无脚本 CSP）+ 原子发布脚本；GitHub Release 资产与镜像 SHA-256 一致。
-- **兼容**：包名 `app.xuan.doubaoslide`；签名更换后需卸载重装。验收：Xiaomi 14 Pro / Android 17 / LSPosed 2.2.2 / 豆包输入法 1.5.11。
+- **兼容**：包名 `app.xuan.doubaoslide`；签名更换后需卸载重装。验收：OnePlus PLZ110 / Android 17 / LSPosed 2.2.2 / 豆包输入法 1.5.11。
 
 ## 1.2.0
 

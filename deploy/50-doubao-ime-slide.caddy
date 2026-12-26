@@ -5,7 +5,7 @@ redir /doubao-ime-slide /doubao-ime-slide/ 308
 handle_path /doubao-ime-slide/* {
 	root * /var/www/doubao-ime-slide
 	header {
-		Cache-Control "no-cache"
+		?Cache-Control "no-cache"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "same-origin"
 		X-Robots-Tag "noindex, nofollow"

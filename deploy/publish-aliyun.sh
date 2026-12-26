@@ -3,7 +3,7 @@
 #
 # 前置：gh release 已发布 v<versionName> 且资产摘要与本地一致。
 # 用法：sh deploy/publish-aliyun.sh [apk路径] [--site-only]
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")/.."
 HOST="${DOUBAO_SLIDE_SSH_HOST:-bot}"
 BASE="https://120.26.241.127/doubao-ime-slide"
@@ -11,7 +11,8 @@ DIR=/var/www/doubao-ime-slide
 ROUTE=/etc/caddy/routes/50-doubao-ime-slide.caddy
 version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
 code=$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -1)
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $code =~ ^[1-9][0-9]*$ ]] || { echo "版本号读取失败" >&2; exit 1; }
+printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "versionName 读取失败" >&2; exit 1; }
+printf '%s' "$code" | grep -Eq '^[1-9][0-9]*$' || { echo "versionCode 读取失败" >&2; exit 1; }
 apk="${1:-dist/DoubaoSlide-$version.apk}"
 site_only=0
 for arg in "$@"; do [ "$arg" = "--site-only" ] && site_only=1; done
@@ -69,25 +70,26 @@ print(json.dumps({
 }, ensure_ascii=False, indent=2) + "\n")
 PY
 
-# Caddy 路由：与本地文件不一致时原子替换，校验失败自动回滚。
+# Caddy 路由：先把 stdin 落到临时文件再比较/替换，校验失败自动回滚。
 ssh "$HOST" 'set -eu
 route='"$ROUTE"'
 install -d -m 0755 '"$DIR"' '"$DIR"'/assets
-if test -f "$route"; then cmp -s "$route" - && exit 0; fi
-tmp=$(mktemp /etc/caddy/routes/.doubao-ime-slide.XXXXXXXX)
-trap '\''rm -f "$tmp"'\'' EXIT
+tmp=$(mktemp /etc/caddy/routes/.doubao-in.XXXXXXXX)
+old="$tmp.old"
+trap '\''rm -f "$tmp" "$old"'\'' EXIT
 cat > "$tmp"
-chown root:caddy "$tmp"; chmod 640 "$tmp"
-if test -f "$route"; then cp -p "$route" "$tmp.old"; fi
+if test -f "$route" && cmp -s "$route" "$tmp"; then exit 0; fi
+if test -f "$route"; then cp -p "$route" "$old"; fi
 mv "$tmp" "$route"
+chown root:caddy "$route"; chmod 640 "$route"
 if ! caddy validate --envfile /etc/caddy/edge.env --config /etc/caddy/Caddyfile >/dev/null 2>&1 ||
    ! systemctl reload caddy; then
-    if test -f "$tmp.old"; then mv "$tmp.old" "$route"; else rm -f "$route"; fi
+    if test -f "$old"; then cp -p "$old" "$route"; else rm -f "$route"; fi
     caddy validate --envfile /etc/caddy/edge.env --config /etc/caddy/Caddyfile >/dev/null 2>&1 && systemctl reload caddy || true
     echo "路由校验失败，已撤回" >&2
     exit 1
 fi
-rm -f "$tmp.old"' < deploy/50-doubao-ime-slide.caddy
+rm -f "$old"' < deploy/50-doubao-ime-slide.caddy
 
 put_remote() {
   # put_remote <远程相对路径> <本地文件>
