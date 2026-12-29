@@ -425,6 +425,25 @@ public final class RenderBench {
         tap(s, (link[0] + link[2]) / 2f, (link[1] + link[3]) / 2f);
         ok += check("tap help link 完整文档 -> callback(1)", CALLS.contains("link:1"));
         settle(s);
+        // 8b. 帮助正文可拖动滚动（曾经进度不累加且惯性反向）
+        if (s.isHelpOpen()) {
+            scrollOfHelp(s, 0f);
+            float hb = floatField(s, "helpH");
+            float hx = contentLeft(s) + 120f;
+            float hy = intField(s, "viewH") - hb + 400f;
+            drag(s, hx, hy, hx, hy - 300, 8);
+            float sc1 = floatField(s, "helpScroll");
+            ok += check("drag inside help body -> scrolls (" + sc1 + ")", sc1 > 50f);
+            // 惯性：松手后再等 90ms 推进一帧，位置应继续增大（同向）
+            try { Thread.sleep(90); } catch (InterruptedException ignored) { }
+            s.computeScroll();
+            invokeArgs(s, "stepAnimations", new Class[]{float.class, long.class}, new Object[]{0.09f, 0L});
+            float sc2 = floatField(s, "helpScroll");
+            float hmax = floatField(s, "helpScrollMax");
+            boolean continued = hmax <= sc1 + 1f ? sc2 >= sc1 - 0.5f : sc2 > sc1 + 1f;
+            ok += check("help scroll fling stays forward / in bounds (" + sc1 + " -> " + sc2 + ", max " + hmax + ")", continued);
+            scrollOfHelp(s, 0f);
+        }
         if (s.isHelpOpen()) { tap(s, 20, 20); settle(s); }
 
         // 9. 滚动：在状态卡与手势卡之间的分组标题带向下拖（空白带不命中控件）
@@ -432,6 +451,37 @@ public final class RenderBench {
         float ySec = intField(s, "ySecGesture") + intField(s, "contentTop") + 8f;
         drag(s, W / 2f, ySec + 60, W / 2f, ySec - 300, 8);
         ok += check("drag on section band -> scrolls", floatField(s, "scrollY") > 100f);
+
+        // 9a. 从状态卡上纵向拖也能滚动（不再只有分组空白带能滚）
+        scrollTo(s, 0);
+        int[] st = s.nodeBounds(SettingsSurface.ID_STATUS);
+        drag(s, (st[0] + st[2]) / 2f, (st[1] + st[3]) / 2f, (st[0] + st[2]) / 2f, (st[1] + st[3]) / 2f - 220, 8);
+        ok += check("drag starting on status card -> scrolls", floatField(s, "scrollY") > 100f);
+        boolean[] dummy = {false};
+
+        // 9b. 快速上滑后的惯性必须顺着手指方向继续（曾经因为速度取反号而「弹回」）
+        scrollTo(s, 0);
+        drag(s, W / 2f, ySec + 40, W / 2f, ySec + 40 - 400, 8);   // 128ms 内上移 400px → vy≈3125px/s
+        float releaseY = floatField(s, "scrollY");
+        boolean started = booleanField(s, "flinging");
+        try {
+            Thread.sleep(90);
+        } catch (InterruptedException ignored) {
+        }
+        s.computeScroll();
+        float afterFling = floatField(s, "scrollY");
+        ok += check("fast swipe-up fling continues forward (" + releaseY + " -> " + afterFling + ")", started && afterFling > releaseY + 1f);
+        // 惯性不能越过内容底
+        int guard = 0;
+        while (booleanField(s, "flinging") && guard++ < 400) {
+            try {
+                Thread.sleep(16);
+            } catch (InterruptedException ignored) {
+            }
+            s.computeScroll();
+        }
+        float endY = floatField(s, "scrollY");
+        ok += check("fling settles inside [0,maxScroll] without bounce (" + endY + ")", endY >= releaseY && endY <= intField(s, "maxScroll") + 0.5f);
 
         // 10. 提示条：显示后点操作 → 回调执行
         scrollTo(s, 0);
@@ -452,6 +502,17 @@ public final class RenderBench {
     static int check(String name, boolean cond) {
         System.out.println((cond ? "  PASS  " : "  FAIL  ") + name);
         return cond ? 1 : 0;
+    }
+
+    static void invokeArgs(Object o, String name, Class<?>[] types, Object[] args) throws Exception {
+        Method m = o.getClass().getDeclaredMethod(name, types);
+        m.setAccessible(true);
+        m.invoke(o, args);
+    }
+
+    static void scrollOfHelp(SettingsSurface s, float v) throws Exception {
+        setField(s, "helpScroll", v);
+        invoke(s, "layoutHelp");
     }
 
     static void tap(SettingsSurface s, float x, float y) {

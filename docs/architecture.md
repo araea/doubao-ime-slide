@@ -9,7 +9,7 @@
 | 运行时 | LSPosed 2.2.2，libxposed API 102（`minApiVersion=101` / `targetApiVersion=102`） |
 | 依赖 | `io.github.libxposed:api:102.0.0` 仅 `compileOnly`；`io.github.libxposed:service:102.0.0` 为 `implementation` |
 | 测试 | JUnit 4.13.2，88 项纯 JVM 测试（`testDebugUnitTest`） |
-| 版本 | `versionName = 3.0.0`，`versionCode = 8` |
+| 版本 | `versionName = 3.0.1`，`versionCode = 9` |
 | 签名 | 本机 debug 证书；换签名必须卸载重装 |
 
 ## 2. 目录

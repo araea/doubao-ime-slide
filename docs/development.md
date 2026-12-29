@@ -99,11 +99,11 @@ adb shell su -c 'ls -t /data/adb/lspd/log/modules_*.log | head -1'
 
 ```bash
 ./gradlew :app:assembleRelease
-mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk dist/DoubaoSlide-3.0.0.apk
-gh release create v3.0.0 dist/DoubaoSlide-3.0.0.apk \
-  --title "v3.0.0 — 墨衡：26 体系综合设计系统与单画布设置页" \
-  --notes-file docs/release-notes-3.0.0.md --target main
-sh deploy/publish-aliyun.sh dist/DoubaoSlide-3.0.0.apk
+mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk dist/DoubaoSlide-3.0.1.apk
+gh release create v3.0.1 dist/DoubaoSlide-3.0.1.apk \
+  --title "v3.0.1 — 滚动修复" \
+  --notes-file docs/release-notes-3.0.1.md --target main
+sh deploy/publish-aliyun.sh dist/DoubaoSlide-3.0.1.apk
 ```
 
 发布前核对：

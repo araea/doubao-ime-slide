@@ -333,7 +333,7 @@ public class SettingsSurface extends View {
 
     private boolean diagExpanded;
     private Spring vibrateS, debugS, sensPosS, sensWidthS, appPosS, appWidthS, expandS;
-    private Spring helpS, snackS, fireS, helpDragS, helpScrollS;
+    private Spring helpS, snackS, fireS, helpDragS;
     private Spring sensPillL, sensPillW, appPillL, appPillW;
 
     private float fireFracShown;     // 0..1 ruler 上的触发线位置（0 = 0px，1 = rulerMaxPx）
@@ -365,7 +365,7 @@ public class SettingsSurface extends View {
     private float helpLinkY;
     private float helpCloseCx, helpCloseCy;
     private int helpTouch = 0;       // 0 无 / 1 拖动 / 2 滚动 / 3 点按关闭 / 4 链接
-    private float helpDownY, helpDragStart, helpScrollStart, helpVelY;
+    private float helpDownY, helpDragStart, helpVelY, helpFlingV;
     private int helpLinkIdx = -1;
     private int helpScrimAlpha;
 
@@ -444,7 +444,6 @@ public class SettingsSurface extends View {
         fireS.config(Tokens.SPATIAL_DAMPING, Tokens.SPATIAL_STIFFNESS);
         helpDragS = new Spring(0f);
         helpDragS.config(Tokens.SPATIAL_DAMPING, Tokens.SPATIAL_STIFFNESS);
-        helpScrollS = new Spring(0f);
 
         initPaints();
         applyPaletteColors();
@@ -1005,7 +1004,6 @@ public class SettingsSurface extends View {
         active |= helpS.step(dt);
         active |= snackS.step(dt);
         active |= fireS.step(dt);
-        active |= helpScrollS.step(dt);
         pressProgress = pressSpring.value();
 
         // 帮助面板拖动回弹
@@ -1017,13 +1015,15 @@ public class SettingsSurface extends View {
                 helpDragOffset = helpDragS.value();
             }
         }
-        // 帮助面板滚动惯性
-        if (helpScrollS.active()) {
-            float v = helpScrollS.value();
-            helpScroll = clampF(helpScroll, 0f, helpScrollMax);
-            helpScroll = clampF(helpScroll - v * dt, 0f, helpScrollMax);
-            if (helpScroll <= 0f || helpScroll >= helpScrollMax) {
-                helpScrollS.snap(0f);
+        // 帮助面板滚动惯性：速度方向 = 手指方向（上滑为正，helpScroll 增大），指数摩擦
+        if (helpFlingV != 0f) {
+            helpScroll = clampF(helpScroll + helpFlingV * dt, 0f, helpScrollMax);
+            helpFlingV *= (float) Math.exp(-3.2f * dt);
+            if (Math.abs(helpFlingV) < 16f || helpScroll <= 0f || helpScroll >= helpScrollMax) {
+                helpFlingV = 0f;
+            } else {
+                layoutHelp();
+                active = true;
             }
         }
 
@@ -1086,7 +1086,7 @@ public class SettingsSurface extends View {
         return pressSpring.active() || vibrateS.active() || debugS.active() || sensPosS.active()
                 || appPosS.active() || sensPillL.active() || sensPillW.active() || appPillL.active()
                 || appPillW.active() || expandS.active() || helpS.active() || snackS.active()
-                || fireS.active() || helpDragS.active() || helpScrollS.active()
+                || fireS.active() || helpDragS.active() || helpFlingV != 0f
                 || demoProgress >= 0f || demoStartAt > 0;
     }
 
@@ -2033,16 +2033,44 @@ public class SettingsSurface extends View {
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
-                if (touchMode == MODE_TAP && pressId == ID_GAUGE) {
+                if (touchMode == MODE_TAP) {
                     float dy = y - touchDownY;
-                    if (Math.abs(dy) > touchSlop) {
-                        touchMode = MODE_KEY_DRAG;
-                        draggingKey = true;
-                        dragKey = keyLabel[pressArg].charAt(0);
-                        dragDy = 0f;
-                        dragCrossed = false;
-                        pressId = -1;
-                        pressSpring.snap(0f);
+                    float dx = x - touchDownX;
+                    if (pressId == ID_GAUGE) {
+                        if (dy > touchSlop) {
+                            // 按住键位向下拖 = 在设置页里试手势
+                            touchMode = MODE_KEY_DRAG;
+                            draggingKey = true;
+                            dragKey = keyLabel[pressArg].charAt(0);
+                            dragDy = 0f;
+                            dragCrossed = false;
+                            cancelPress();
+                            pressSpring.snap(0f);
+                            invalidate();
+                            return true;
+                        }
+                        if (dy < -touchSlop || Math.abs(dx) > touchSlop * 2) {
+                            cancelPress();
+                            touchMode = MODE_NONE;
+                            invalidate();
+                        }
+                        return true;
+                    }
+                    // 任意可点控件上纵向拖动：把焦点交给滚动（与系统 ScrollView 的拦截时机一致）
+                    if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx)) {
+                        cancelPress();
+                        touchMode = MODE_SCROLL;
+                        scrollY = clampF(scrollY - (y - touchDownY), 0f, maxScroll);
+                        downY0 = y;
+                        lastTouchTime = e.getEventTime();
+                        flingVy = 0f;
+                        invalidate();
+                        return true;
+                    }
+                    boolean segment = pressId == ID_SENS || pressId == ID_APPEARANCE;
+                    if (!segment && (Math.abs(dx) > touchSlop * 2 || Math.abs(dy) > touchSlop * 2)) {
+                        cancelPress();              // 滑出目标：取消按压
+                        touchMode = MODE_NONE;
                         invalidate();
                     }
                     return true;
@@ -2126,12 +2154,17 @@ public class SettingsSurface extends View {
                     dragCrossed = false;
                     invalidate();
                 } else if (touchMode == MODE_SCROLL) {
+                    // 补上松手前的最后一点位移
+                    scrollY = clampF(scrollY - (y - downY0), 0f, maxScroll);
                     if (Math.abs(vy) > minFlingVel) {
-                        scroller.fling(0, Math.round(scrollY), 0, Math.round(clampF(-vy, -maxFlingVel, maxFlingVel)),
+                        // flingVy = (上一个 y − 当前 y) / dt：手指上移时为正，scrollY 应继续增大 —— 同号传入
+                        scroller.fling(0, Math.round(scrollY), 0,
+                                Math.round(clampF(vy, -maxFlingVel, maxFlingVel)),
                                 0, 0, 0, maxScroll);
                         flinging = true;
-                        startFrameIfNeeded();
+                        postInvalidateOnAnimation();
                     }
+                    invalidate();
                 }
                 touchMode = MODE_NONE;
                 return true;
@@ -2153,6 +2186,13 @@ public class SettingsSurface extends View {
 
     private int hitArg = -1;
     private float flingVy;
+
+    /** 取消当前按压态（进入滚动 / 滑出目标 / 转成手势拖动时共用）。 */
+    private void cancelPress() {
+        pressId = -1;
+        pressArg = -1;
+        pressSpring.to(0f, Ui2.animationsEnabled());
+    }
 
     private boolean hitSnack(float x, float y) {
         float bottom = viewH - insetB - dp(16f);
@@ -2442,8 +2482,7 @@ public class SettingsSurface extends View {
                 }
                 helpTouch = 2;           // 滚动正文
                 helpDownY = y;
-                helpScrollStart = helpScroll;
-                helpScrollS.snap(0f);
+                helpFlingV = 0f;
                 lastTouchTime = e.getEventTime();
                 return true;
             }
@@ -2453,9 +2492,9 @@ public class SettingsSurface extends View {
                     helpDragOffset = helpDragStart + dy;
                     invalidate();
                 } else if (helpTouch == 2) {
-                    helpScroll = clampF(helpScrollStart - (y - helpDownY), 0f, helpScrollMax);
                     long dt = Math.max(1, e.getEventTime() - lastTouchTime);
                     helpVelY = (helpDownY - y) / (dt / 1000f);
+                    helpScroll = clampF(helpScroll - (y - helpDownY), 0f, helpScrollMax);
                     lastTouchTime = e.getEventTime();
                     helpDownY = y;
                     layoutHelp();
@@ -2493,9 +2532,10 @@ public class SettingsSurface extends View {
                     }
                 } else if (helpTouch == 2) {
                     if (Math.abs(helpVelY) > dp(600f)) {
-                        scroller.forceFinished(true);
-                        helpScrollS.snap(helpVelY * 0.8f);
+                        helpFlingV = helpVelY * 0.9f;
                         startFrameIfNeeded();
+                    } else {
+                        helpFlingV = 0f;
                     }
                 } else if (helpTouch == 4 && helpLinkIdx >= 0) {
                     haptic(HapticFeedbackConstants.CLOCK_TICK);
@@ -2529,15 +2569,18 @@ public class SettingsSurface extends View {
 
     @Override
     public void computeScroll() {
-        if (flinging && scroller.computeScrollOffset()) {
+        if (!flinging) {
+            return;
+        }
+        if (scroller.computeScrollOffset()) {
             scrollY = clampF(scroller.getCurrY(), 0f, maxScroll);
-            invalidate();
             if (scroller.isFinished()) {
                 flinging = false;
             } else {
                 postInvalidateOnAnimation();
             }
-        } else if (flinging) {
+            invalidate();
+        } else {
             flinging = false;
         }
     }
