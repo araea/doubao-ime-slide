@@ -1,5 +1,6 @@
 # 下滑快捷键：静态下载页、更新清单 latest.json 与已签名 APK。
-# 只开放该目录；版本化 APK 走 immutable，清单与页面走 no-cache，资源缓存一天。
+# 只开放该目录；版本化 APK 永久缓存；页面/清单 no-cache；资源带内容哈希 + immutable。
+# 云端特化：预压缩变体（.zst/.br/.gz）直接发送、本地 healthz 探活、CSP 禁脚本、noindex。
 redir /doubao-ime-slide /doubao-ime-slide/ 308
 
 handle_path /doubao-ime-slide/* {
@@ -11,6 +12,8 @@ handle_path /doubao-ime-slide/* {
 		X-Robots-Tag "noindex, nofollow"
 		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 	}
+	@doubaoHealth path /healthz
+	respond @doubaoHealth "ok" 200
 	@doubaoApk path_regexp ^/DoubaoSlide-[0-9]+\.[0-9]+\.[0-9]+\.apk$
 	header @doubaoApk {
 		Cache-Control "public, max-age=31536000, immutable"
@@ -18,6 +21,8 @@ handle_path /doubao-ime-slide/* {
 		Content-Disposition "attachment"
 	}
 	@doubaoAssets path *.css *.svg *.png *.webp *.jpg
-	header @doubaoAssets Cache-Control "public, max-age=86400"
-	file_server
+	header @doubaoAssets Cache-Control "public, max-age=604800, immutable"
+	file_server {
+		precompressed zstd br gzip
+	}
 }

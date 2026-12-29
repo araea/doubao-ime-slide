@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#090c11" media="(prefers-color-scheme:dark)">
-<meta name="description" content="下滑快捷键：给豆包输入法 26 键键盘加一层下滑手势，复制、粘贴、剪切、全选、撤销一步完成。">
-<title>下滑快捷键 · 豆包输入法手势</title>
-<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme:dark)">
+<meta name="description" content="下滑快捷键 v3 · 墨衡：给豆包输入法 26 键键盘加一层下滑手势，复制、粘贴、剪切、全选、撤销一步完成。单画布设置页、标定刻度尺、26 体系综合设计系统。">
+<title>下滑快捷键 v3 · 墨衡 — 豆包输入法手势</title>
+<link rel="icon" href="__ASSET_ICON__" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="top">
-      <a class="brand" href="./"><img src="assets/icon.svg" alt="">下滑快捷键</a>
+      <a class="brand" href="./"><img src="__ASSET_ICON__" alt="">下滑快捷键</a>
       <nav>
         <a class="hide-m" href="#usage">手势</a>
+        <a class="hide-m" href="#system">设计</a>
         <a class="hide-m" href="#install">安装</a>
         <a class="hide-m" href="#download">下载</a>
         <a href="https://github.com/araea/doubao-ime-slide">GitHub ↗</a>
@@ -27,11 +28,11 @@
   </header>
 
   <main>
-    <section class="hero hero-page">
+    <section class="hero">
       <div>
-        <p class="eyebrow"><i></i>LSPosed 模块 · 豆包输入法 26 键</p>
-        <h1>按住字母向下滑，<br><span>复制、粘贴、撤销</span><br>一步到位。</h1>
-        <p class="lede">给豆包输入法的 26 键键盘加一层下滑手势：C 复制、V 粘贴、X 剪切、A 全选、Z 撤销。轻点照常打字，上滑输符号，长按浮层保留。</p>
+        <p class="eyebrow"><i></i>LSPosed 模块 · 豆包输入法 26 键 · 墨衡设计系统</p>
+        <h1 class="serif">按住字母向下滑，<br><span>复制、粘贴、撤销</span><br>一步到位。</h1>
+        <p class="lede">v3「墨衡」把设置页重写成一块画布：一把看得见的手势尺、宋体结论、等宽数据、唯一赭石信号。C 复制、V 粘贴、X 剪切、A 全选、Z 撤销；轻点照常打字，上滑输符号，长按浮层保留。</p>
         <div class="actions">
           <a class="btn primary" href="__APK__" download>下载 APK <span class="btn-meta">__SIZE__</span></a>
           <a class="btn ghost" href="https://github.com/araea/doubao-ime-slide/releases/latest">GitHub Release ↗</a>
@@ -46,27 +47,41 @@
         </div>
       </div>
       <div class="shots">
-        <div class="shot"><img src="assets/home-light.webp" alt="浅色主题的下滑快捷键设置页：运行中状态、手势键位图与偏好设置" width="608" height="1320"></div>
-        <div class="shot dark"><img src="assets/home-dark.webp" alt="深色主题的下滑快捷键设置页" width="608" height="1320"></div>
+        <div class="shot"><img src="__ASSET_HOME_LIGHT__" alt="亮色宣纸主题的下滑快捷键设置页：运行中状态、手势键位图与刻度尺、偏好设置" width="608" height="1320"></div>
+        <div class="shot dark"><img src="__ASSET_HOME_DARK__" alt="暗色墨夜主题的下滑快捷键设置页" width="608" height="1320"></div>
       </div>
     </section>
 
     <section id="usage">
       <div class="sec-head">
-        <div><p class="kicker">01 / 手势</p><h2>五个键，五件顺手的事</h2></div>
+        <div><p class="kicker">01 / 刻度与手势</p><h2 class="serif">五个键，一把看得见的尺</h2></div>
         <p>只在 26 键字母面（拼音 / 英文）生效；数字、符号、表情面完全原生。</p>
       </div>
       <div class="features">
-        <div class="feat"><b>轻点打字</b><span>照常输入，不改变节奏。</span></div>
-        <div class="feat"><b>按住下滑</b><span>向下滑过阈值再松开，触发快捷键并轻震一下。</span></div>
-        <div class="feat"><b>上滑符号</b><span>整段轨迹原样交还引擎，C 上滑仍是 #。</span></div>
-        <div class="feat"><b>长按浮层</b><span>约 0.3 秒后归还给豆包，大写 / 字符 / 小写照旧。</span></div>
+        <div class="feat"><em>TAP</em><b>轻点打字</b><span>完整事件流原样补发，不改变输入节奏。</span></div>
+        <div class="feat"><em>SLIDE ↓</em><b>按住下滑</b><span>越过触发线再松手：标准档 60px，死区 12px；设置页里可以直接按住键位试一次。</span></div>
+        <div class="feat"><em>SLIDE ↑</em><b>上滑符号</b><span>整段轨迹按原顺序交还引擎，C 上滑仍是 #。</span></div>
+        <div class="feat"><em>HOLD</em><b>长按浮层</b><span>约 0.3 秒后归还给豆包，大写 / 字符 / 小写照旧，还可继续下滑。</span></div>
+      </div>
+    </section>
+
+    <section id="system">
+      <div class="ruler" aria-hidden="true"></div>
+      <div class="sec-head" style="margin-top:24px">
+        <div><p class="kicker">02 / 墨衡 v3</p><h2 class="serif">26 个设计体系的综合，落成一道刻度</h2></div>
+        <p>研究档案、令牌、组件矩阵、动效曲线、可访问性与性能报告全部随仓库交付。</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>26</b><span>设计体系研究档案（Material 3 Expressive · Apple HIG · Fluent 2 · Carbon · Spectrum · GOV.UK …）</span></div>
+        <div class="stat"><b>1</b><span>应用层 View：整页一块画布绘完，25→1 的测量与布局都省掉</span></div>
+        <div class="stat"><b>53,967×</b><span>诊断快照刷新：106.8 µs 文件读取 → 1.98 ns 内存快照（ART 实测）</span></div>
+        <div class="stat"><b>99 KB</b><span>APK 体积，零 AndroidX / Material / 第三方运行时；88 项单元测试</span></div>
       </div>
     </section>
 
     <section id="install">
       <div class="sec-head">
-        <div><p class="kicker">02 / 安装</p><h2>三步，装完就能用</h2></div>
+        <div><p class="kicker">03 / 安装</p><h2 class="serif">三步，装完就能用</h2></div>
         <p>已在 OnePlus PLZ110 · Android 17 · LSPosed 2.2.2 上实测。</p>
       </div>
       <div class="grid3">
@@ -79,9 +94,9 @@
     <section id="download">
       <div class="dl">
         <div>
-          <p class="kicker">03 / 下载</p>
-          <h2>下滑快捷键 v__VERSION__</h2>
-          <p class="lede tight">同一份签名 APK 同步发布在阿里云镜像与 GitHub Releases，更新清单 <code class="inline-code">latest.json</code> 每次发布原子替换。</p>
+          <p class="kicker">04 / 下载</p>
+          <h2 class="serif">下滑快捷键 v__VERSION__ · 墨衡</h2>
+          <p class="lede tight">同一份签名 APK 同步发布在阿里云镜像与 GitHub Releases，更新清单 <code class="mono">latest.json</code> 每次发布原子替换；页面与清单预压缩（zstd / br / gzip），APK 永久缓存。</p>
           <div class="actions">
             <a class="btn primary" href="__APK__" download>下载 APK</a>
             <a class="btn ghost" href="https://github.com/araea/doubao-ime-slide/releases/latest">GitHub Releases ↗</a>
@@ -95,20 +110,22 @@
           </dl>
         </div>
         <div class="qr" aria-label="扫码打开本页">
-          <img class="qr-img" src="assets/qr.svg" alt="下载页二维码">
+          <img src="__ASSET_QR__" alt="下载页二维码">
         </div>
       </div>
     </section>
 
     <section id="docs">
       <div class="sec-head">
-        <div><p class="kicker">04 / 文档</p><h2>需要细节时再看</h2></div>
-        <p>首页只放用得上的信息；调阈值、排障与设计令牌都在仓库文档里。</p>
+        <div><p class="kicker">05 / 文档</p><h2 class="serif">需要细节时再看</h2></div>
+        <p>首页只放用得上的信息；设计纲领、组件矩阵、性能报告与验收记录都在仓库里。</p>
       </div>
       <div class="docs">
-        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/usage.md"><b>使用与排障</b><span>手势边界、设置、诊断、日志 →</span></a>
-        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/design.md"><b>设计系统</b><span>shadcn 令牌、排版、组件、动效 →</span></a>
-        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/architecture.md"><b>架构</b><span>钩子链路、配置与诊断数据流 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/design.md"><b>设计系统 · 墨衡</b><span>令牌、排版、组件、动效 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/design/charter.md"><b>设计纲领与 26 体系研究</b><span>综合、纲领、方向对比 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/usage.md"><b>使用与排障</b><span>手势边界、设置、诊断 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/design/performance.md"><b>性能报告</b><span>基准、100× 与 1000× 证据 →</span></a>
+        <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/architecture.md"><b>架构</b><span>钩子链路、单画布、诊断数据流 →</span></a>
         <a href="https://github.com/araea/doubao-ime-slide/blob/main/docs/acceptance.md"><b>验收记录</b><span>逐项实测与证据等级 →</span></a>
       </div>
     </section>

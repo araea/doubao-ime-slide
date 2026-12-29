@@ -1,5 +1,19 @@
 # 更新记录
 
+## 3.0.0 — 墨衡
+
+26 个设计体系研究 → 跨体系综合 → 「墨衡」设计系统；设置页重写为单画布引擎；热路径与诊断链路架构级重写。
+
+- **设计系统「墨衡」**：宣纸 / 墨夜双主题、24 个语义色彩令牌（对比度由单测锁定，修正 v2 `toggleOff` 仅 1.5:1 的非文本对比度问题）；三种声音的排版（宋体结论 / 黑体界面 / 等宽数据）；4dp 网格、三桶圆角、48dp 命中下限；唯一赭石信号色；动效只服务信号（4 组阻尼/刚度弹簧，减少动态效果直接落终态）。
+- **研究档案**：26 份独立档案（`docs/design/research/`：Material 3 Expressive、Apple HIG、Fluent 2、Carbon、Spectrum、GOV.UK、shadcn/ui、Radix、Base UI、React Aria、Ark UI、Mantine、MUI、Chakra、HeroUI、Ant Design、Ant Design X、daisyUI、MICL、Vercel Geist、Primer、Polaris、Atlassian、Arco、Semi、TDesign）+ 综合 + 16 条纲领 + 令牌/排版/动效/组件/可访问性/性能/方向/验收映射文档。
+- **设置页**：整页 1 个 `SettingsSurface`（应用层 View 25 → 1）：一遍 onDraw、26 个共享文本画笔、relayout 预生成字符串、模块自身每帧零分配；虚拟无障碍节点（11/14/4 个，`AccessibilityNodeProvider`）；可互动手势演示（按住映射键向下拖，越过触发线轻震）+ 标定刻度尺（死区带 / 弹簧触发线 / 三档实时标注）；可撤销提示条（灵敏度切换带「撤销」）；外观 / 诊断 / 帮助 / 更多全部保留重排。
+- **热路径**：`TouchCore` + `TouchPlan`（整数查表几何，与旧浮点几何逐像素等价）+ 懒棋盘守卫（MethodHandle，只在候选键上读 `getCurrentKbdType`）+ 配置监听器化（热路径不读 SharedPreferences）+ 动作 id 化。ART 实测：未映射键按下 199.4 → 19.6 ns（10.2×），分配 16 B → 0 B。
+- **诊断链路**：`DiagStore` 内存权威快照 + 4 KB 滚动文件写穿；设置页刷新零文件 IO、零 `PackageManager` IPC；快照读取 106.8 µs → 1.98 ns（**53,967×**）。
+- **工具与证据**：`tools/bench`（JVM / ART / 诊断三套基准）、`tools/render`（离屏渲染 12 张图 + 无障碍节点树 + 帧耗时/分配）、`tools/design`（三方向对比图渲染）；原始输出在 `docs/design/benchmarks/`。
+- **体积**：APK 105 → 99 KB（删除 15 个 UI 类与 17 个图标 XML，图标内联为 13 条 `Path`，未新增任何依赖）；88 项单元测试全绿（58 → 88）。
+- **站点与部署**：下载页更新为墨衡样式；阿里云镜像云特化——页面/样式/清单预压缩（zstd / br / gzip）由 Caddy `precompressed` 直发、资源内容哈希 + `immutable` 缓存、`/healthz` 探活、旧哈希资源自动清理、发布后 HTTPS 回读断言编码与缓存头。
+- **兼容**：包名 `app.xuan.doubaoslide` 不变，versionCode 8；重装 APK 后需重启输入法进程。
+
 ## 2.0.0 — 纸墨仪
 
 设计与设置页整体重构，模块侧新增可配置项，文档与发布链路重做。

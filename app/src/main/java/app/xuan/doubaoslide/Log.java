@@ -8,25 +8,25 @@ import android.os.Process;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.github.libxposed.api.XposedInterface;
 
 /**
  * 模块日志与诊断上报。
  *
- * <p>{@link #DEBUG} 是**运行时开关**：默认取 {@link Config#DEFAULT_DEBUG}，之后由
- * {@link #refresh()} 从框架远程配置读（设置页写、框架转发、注入侧是实时更新的内存副本）。
- * 设置页改完，下一次按键就生效，不需要重启输入法。
- *
- * <p>为什么不能是 {@code static final}：编译期常量会被 javac 内联，取 {@code false} 时
- * {@code if (Log.DEBUG)} 整块被删掉，运行时就再也打开不了了。
+ * <p>{@link #DEBUG} / {@link #VIBRATE} / {@link #SENSITIVITY} 是设置页写、注入进程读的运行时开关：
+ * 装配时读一次，之后由远程配置的变更监听器就地更新（volatile 写）。热路径只读这几个 volatile，
+ * <b>不再每次按下读 SharedPreferences</b>（v2 的 {@code Log.refresh()} 每根手指都要做 3 次同步
+ * 表查找）。万一监听器没触发，{@link #tickDown()} 每 512 次按下仍会兜底重读一次（摊薄后每次
+ * 按下只有一个自增与位与）。
  *
  * <p>诊断（心跳 / 执行结果）走 {@link DiagReceiver}：注入进程发显式组件广播，带回远程配置里
- * 的令牌，App 侧校验后落进私有目录。设置页打开时会写 {@link Config#KEY_DIAG_PING}，框架
- * 把它转发给注入进程，这里收到就立刻回报一次当前状态——广播在 MIUI 上会因链式唤醒限制被拦
- * （目标 App 没在运行时静默丢弃），所以必须由设置页发起，等它活着时再报。
- *
- * <p>安装成功那一行和所有异常始终输出。
+ * 的令牌，App 侧校验后交给 {@link DiagStore}。设置页打开时会写 {@link Config#KEY_DIAG_PING}，
+ * 框架把它转发给注入进程，这里收到就立刻回报一次当前状态。
  */
 final class Log {
 
@@ -62,21 +62,21 @@ final class Log {
     /** 最近一次快捷键执行行；设置页查询时重报一次，App 没在运行时漏掉的也能补上。 */
     private static volatile String lastFireLine;
 
+    /** 热路径上的按下计数，只在 UI 线程读写；用于 Nth 次兜底重读配置。 */
+    private static int downTick;
+
     /** 诊断上报的单线程写队列：唯一一条，守护线程，进程退出时不拖住。 */
-    private static final java.util.concurrent.ExecutorService WRITER =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    new java.util.concurrent.ThreadFactory() {
-                        @Override
-                        public Thread newThread(Runnable r) {
-                            Thread t = new Thread(r, "doubao-slide-diag");
-                            t.setDaemon(true);
-                            return t;
-                        }
-                    });
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "doubao-slide-diag");
+            t.setDaemon(true);
+            return t;
+        }
+    });
 
     /** 已排队未写完的条数。用来给写线程一个上限，别让积压无限增长。 */
-    private static final java.util.concurrent.atomic.AtomicInteger PENDING =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger PENDING = new AtomicInteger();
 
     private static final int MAX_PENDING = 8;
 
@@ -96,9 +96,7 @@ final class Log {
     }
 
     /**
-     * 取远程配置（只取一次）。
-     *
-     * <p>远程配置在注入侧是框架维护的内存副本，读它不产生 IPC，也不用 stat 文件。
+     * 取远程配置（只取一次）。远程配置在注入侧是框架维护的内存副本，读它不产生 IPC。
      * 读不到就沿用当前值——设置坏了不该让键盘变哑。
      */
     private static void ensurePrefs() {
@@ -121,14 +119,13 @@ final class Log {
                 }
                 remotePrefs = xp.getRemotePreferences(Config.PREFS);
             } catch (Throwable t) {
-                // 框架不支持、接口抛异常：都走这里。只打一次，不每根手指刷一行。
                 prefsUnavailable = true;
                 once("config-read", "读设置失败，沿用当前值 DEBUG=" + DEBUG + "：" + t);
             }
         }
     }
 
-    /** 重新读一次设置。每根手指按下时调一次。 */
+    /** 读一次设置（装配时、监听器兜底时调用，不在每次按下时调用）。 */
     static void refresh() {
         ensurePrefs();
         SharedPreferences p = remotePrefs;
@@ -138,12 +135,22 @@ final class Log {
         try {
             DEBUG = p.getBoolean(Config.KEY_DEBUG, Config.DEFAULT_DEBUG);
             VIBRATE = p.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
-            SENSITIVITY = Config.sensitivityOf(
+            int sens = Config.sensitivityOf(
                     p.getString(Config.KEY_SENSITIVITY, Config.SENS_KEYS[Config.SENS_STANDARD]));
+            SENSITIVITY = sens;
+            SlideHook.applySensitivity(sens);
         } catch (Throwable t) {
             prefsUnavailable = true;
             once("config-read", "读设置失败，沿用当前值 DEBUG=" + DEBUG + "：" + t);
         }
+    }
+
+    /** 热路径兜底：每 512 次按下重读一次配置（监听器正常时它永远不会改变任何值）。 */
+    static void tickDown() {
+        if ((++downTick & 0x1FF) != 0) {
+            return;
+        }
+        refresh();
     }
 
     /**
@@ -172,9 +179,11 @@ final class Log {
                                 } else if (Config.KEY_VIBRATE.equals(key)) {
                                     VIBRATE = sp.getBoolean(Config.KEY_VIBRATE, Config.DEFAULT_VIBRATE);
                                 } else if (Config.KEY_SENSITIVITY.equals(key)) {
-                                    SENSITIVITY = Config.sensitivityOf(sp.getString(
+                                    int sens = Config.sensitivityOf(sp.getString(
                                             Config.KEY_SENSITIVITY,
                                             Config.SENS_KEYS[Config.SENS_STANDARD]));
+                                    SENSITIVITY = sens;
+                                    SlideHook.applySensitivity(sens);
                                 }
                             }
                         });
@@ -227,15 +236,8 @@ final class Log {
     }
 
     /**
-     * 记一行心跳，供设置页显示「最近注入」。
-     *
-     * <p><b>第三段是"钩子挂上了吗"。</b>前两段只说明"这个进程被注入了"，
-     * 而豆包升级后 {@code nativeTouch} 签名一变，进程照常注入、键盘照常能用，
-     * 只是手势没了——那是最难查的一种坏法。所以心跳要记下钩子的状态，
-     * 让设置页能区分"没注入"和"注入了但钩子没挂上"。
-     *
-     * @param hooked 钩子是否真的挂上了（{@code nativeTouch} 找到并 hook 成功）
-     * @param svc    动作通道是否接上（{@code ImeService} 的构造钩子装好）
+     * 记一行心跳，供设置页显示「最近注入」。第三段 {@code hooked=} 是"钩子挂上了吗"，
+     * 第四段 {@code svc=} 是"动作通道接上了吗"。
      */
     static void heartbeat(Context ctx, String processName, boolean hooked, boolean svc) {
         if (ctx == null) {
@@ -248,17 +250,13 @@ final class Log {
                 "heartbeat", "写心跳失败，设置页的「最近注入」会不准：");
     }
 
-    /**
-     * 记一行快捷键执行结果，供设置页判断「模块还可用吗」。
-     *
-     * <p>结果分类见 {@link Actions#LAST_RESULT}。写失败只影响诊断显示，不影响手势。
-     */
-    static void fire(final String action, final String result) {
-        String line = System.currentTimeMillis() + " " + action + " result=" + result;
+    /** 记一行快捷键执行结果，供设置页判断「模块还可用吗」。 */
+    static void fire(int actionId, String result) {
+        String line = System.currentTimeMillis() + " " + TouchCore.nameOf(actionId) + " result=" + result;
         lastFireLine = line;
         Context ctx = Actions.contextOf();
         if (ctx == null) {
-            once("fire-log", "没有上下文，执行结果未上报：" + action + " " + result);
+            once("fire-log", "没有上下文，执行结果未上报：" + line);
             return;
         }
         submit(ctx, Config.DIAG_FIRE, line,
@@ -266,10 +264,7 @@ final class Log {
     }
 
     /**
-     * 把一行诊断丢给后台线程发给模块 App。
-     *
-     * <p>这条跑在输入法 UI 线程上（ImeService 创建、手势收尾），所以丢给后台线程；
-     * 广播本身是异步的，发送调用很快返回。积压到上限说明队列在堵，这时宁可丢一行诊断。
+     * 把一行诊断丢给后台线程发给模块 App。积压到上限说明队列在堵，这时宁可丢一行诊断。
      */
     private static void submit(final Context ctx, final String kind, final String line,
                                final String onceKey, final String onceMsg) {
@@ -289,23 +284,19 @@ final class Log {
                         String token = p != null
                                 ? p.getString(Config.KEY_DIAG_TOKEN, null) : null;
                         if (token == null) {
-                            // 令牌由设置页第一次打开时生成；在那之前 App 侧也不会验过它。
                             once("diag-token", "还没有诊断令牌（打开一次设置页后生成），本次不上报 "
                                     + kind);
                             return;
                         }
                         Intent intent = new Intent();
                         intent.setClassName(Config.PKG, Config.DIAG_RECEIVER);
-                        // 模块 App 刚装完 / 被强制停止时处于 stopped 状态，默认**收不到**广播
-                        // （Android 3.1+ 的停止状态规则，静默丢弃、没有任何日志）。
-                        // 加上这个 flag 才能把刚装好的模块叫醒接收第一条心跳。
+                        // 模块 App 刚装完 / 被强制停止时处于 stopped 状态，默认收不到广播。
                         intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                         intent.putExtra(Config.DIAG_EXTRA_KIND, kind);
                         intent.putExtra(Config.DIAG_EXTRA_LINE, line);
                         intent.putExtra(Config.DIAG_EXTRA_TOKEN, token);
                         ctx.sendBroadcast(intent);
                     } catch (Throwable t) {
-                        // 目标 App 未安装 / 广播被拦截都会走到这里：只记一次，不影响手势。
                         once(onceKey, onceMsg + t);
                     } finally {
                         PENDING.decrementAndGet();
@@ -333,25 +324,14 @@ final class Log {
         write(android.util.Log.WARN, TAG + "W " + msg, null);
     }
 
-    /**
-     * 只打一次的警告。
-     *
-     * <p>给"预期内、会反复发生"的失败用：服务未绑定、设备不支持触感、补发缓冲溢出。
-     * 这类事件每次触摸都可能出现，逐次打会把日志淹掉；一次不打就是静默吞掉。
-     *
-     * @param key 去重键。不同来源要用不同 key，否则一个来源的失败会压掉另一个的。
-     */
+    /** 只打一次的警告（给预期内、会反复发生的失败用）。 */
     static void once(String key, String msg) {
         if (ONCE.add(key)) {
             write(android.util.Log.WARN, TAG + "W " + msg, null);
         }
     }
 
-    /**
-     * 异常。消息一行，堆栈作为 Throwable 一起交给框架。
-     *
-     * <p>堆栈只给真异常用：拿异常兜业务分支还打堆栈是 P1 红线，日志会变成堆栈垃圾场。
-     */
+    /** 异常。消息一行，堆栈作为 Throwable 一起交给框架。 */
     static void e(String msg, Throwable t) {
         write(android.util.Log.ERROR, TAG + "E " + msg, t);
     }
@@ -368,7 +348,6 @@ final class Log {
                 xp.log(priority, TAG_NAME, msg);
             }
         } catch (Throwable logFail) {
-            // 日志通道本身坏了（框架接口异常）：退到系统日志，不能吞掉。
             android.util.Log.e(TAG_NAME, msg, logFail);
         }
     }

@@ -1,38 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    图标：一枚键帽，里面一根向下的箭头，底下是赭石色键面基线。
-    全部落在自适应图标的安全区（以 54,54 为圆心、半径 33 的圆）内。
+    v3「墨衡」应用图标前景：宣纸色圆角印 + 墨色向下箭头 + 赭石信号点。
+    与设置页左上角品牌印同一造型（HeaderView：墨底纸箭 vs 图标：墨底纸印），全部落在 66dp 安全圆内。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <!-- 键帽 -->
-    <path
-        android:pathData="M43.5,29.5 L64.5,29.5 A11,11 0 0 1 75.5,40.5 L75.5,60.5 A11,11 0 0 1 64.5,71.5 L43.5,71.5 A11,11 0 0 1 32.5,60.5 L32.5,40.5 A11,11 0 0 1 43.5,29.5 Z"
-        android:strokeColor="#FFF3F0E9"
-        android:strokeWidth="4.5"
-        android:strokeLineJoin="round" />
-
-    <!-- 向下箭头 -->
-    <path
-        android:pathData="M54,38 L54,58.5"
-        android:strokeColor="#FFF3F0E9"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M45,49.5 L54,58.5 L63,49.5"
-        android:strokeColor="#FFF3F0E9"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <!-- 赭石基线 -->
-    <path
-        android:pathData="M37,79.5 L71,79.5"
-        android:strokeColor="#FFE3A95E"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M45,33 L63,33 A12,12 0 0 1 75,45 L75,63 A12,12 0 0 1 63,75 L45,75 A12,12 0 0 1 33,63 L33,45 A12,12 0 0 1 45,33 Z"
+        android:fillColor="#F1EDE4" />
+    <path android:pathData="M54,42 L54,61 M45.5,52.5 L54,61 L62.5,52.5"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#10141A" android:strokeWidth="3.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M66,69 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0"
+        android:fillColor="#E8AE63" />
 </vector>

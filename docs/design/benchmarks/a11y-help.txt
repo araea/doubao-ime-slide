@@ -1,0 +1,6 @@
+# SettingsSurface 无障碍虚拟节点（真实 Provider 输出）
+# 画布 1216x2640；格式：id | class | clickable | checkable/checked | bounds | contentDescription
+20 | android.widget.Button | click=true | checkable=false checked=false | [960,429][1103,572] | 关闭帮助
+21 | android.widget.Button | click=true | checkable=false checked=false | [96,2608][308,2703] | GitHub，在浏览器打开
+22 | android.widget.Button | click=true | checkable=false checked=false | [320,2608][567,2703] | 完整文档，在浏览器打开
+23 | android.widget.Button | click=true | checkable=false checked=false | [579,2608][825,2703] | 验收记录，在浏览器打开

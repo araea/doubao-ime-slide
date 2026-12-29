@@ -33,10 +33,10 @@ final class Geometry {
      * <p>2026-10-27 用截屏逐像素核过：键面首行顶边在屏幕 y=1572，视图顶 1401，
      * 减上 margin 14.25 后得 156.75，与解析值一致。旧值 151 比真值小 5.75 px。
      */
-    private static final float TOP_FRAC = 156.75f / 909f;
+    static final float TOP_FRAC = 156.75f / 909f;
 
     /** 底部内边距占视图高度的比例：{@code padding1x} 的下边距 1.25 × 3.0 = 3.75 px。 */
-    private static final float BOTTOM_FRAC = 3.75f / 909f;
+    static final float BOTTOM_FRAC = 3.75f / 909f;
 
     /** 滑动阈值占视图高度的比例（标准档）：超过 GATE 才算滑动，超过 FIRE 才触发快捷键。 */
     static final float GATE_FRAC = 12f / 909f;
@@ -54,6 +54,9 @@ final class Geometry {
         }
     }
 
+    /** 长按归还后「开始横向选字」的横向门槛（实测 909 高时 24px）。 */
+    static final float PICK_FRAC = 24f / 909f;
+
     static float gateFrac(int sensitivity) {
         switch (sensitivity) {
             case Config.SENS_STEADY: return 16f / 909f;
@@ -62,10 +65,10 @@ final class Geometry {
         }
     }
 
-    private static final String ROW1 = "qwertyuiop";
+    static final String ROW1 = "qwertyuiop";
     /** 第 2 行中间 7 键；两端 a / l 单独占 15 权重。 */
-    private static final String ROW2_MID = "sdfghjk";
-    private static final String ROW3_MID = "zxcvbnm";
+    static final String ROW2_MID = "sdfghjk";
+    static final String ROW3_MID = "zxcvbnm";
 
     private static final float LEFT_BIG = 15f;
     private static final float RIGHT_BIG = 85f;

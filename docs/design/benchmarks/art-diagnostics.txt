@@ -1,0 +1,5 @@
+runtime: Dalvik 2.1.0
+files: heartbeat=3400B fire=2520B
+legacy Diagnostics.read : median 106760 ns/op  (106.8 us)  alloc 40095 B/op
+v3 DiagStore.snapshot() : median 1.98 ns/op  alloc 0.01 B/op
+speedup: 53967x

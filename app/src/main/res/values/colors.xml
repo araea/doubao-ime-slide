@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 图标底色：暖墨。 -->
-    <color name="ic_launcher_background">#14171E</color>
-    <!-- 启动窗口背景与设置页底色一致（亮色纸 #F6F3EC / 暗色墨 #090C11），冷启动不闪屏。 -->
-    <color name="window_bg">#F6F3EC</color>
+    <!-- 图标底色：墨夜（v3 墨衡）。 -->
+    <color name="ic_launcher_background">#10141A</color>
+    <!-- 启动窗口背景与 v3 设置页底色一致（亮色宣纸 #F3EFE6 / 暗色墨夜 #0B0E13），冷启动不闪屏。 -->
+    <color name="window_bg">#F3EFE6</color>
 </resources>

@@ -1,0 +1,16 @@
+# SettingsSurface 无障碍虚拟节点（真实 Provider 输出）
+# 画布 1216x2640；格式：id | class | clickable | checkable/checked | bounds | contentDescription
+1 | android.widget.Button | click=true | checkable=false checked=false | [1025,-1996][1168,-1829] | 打开使用帮助
+2 | android.widget.Button | click=true | checkable=false checked=false | [48,-1817][1168,-1371] | 运行中。豆包输入法 1.5.11 · LSPosed API 102。钩子 已挂载。动作通道 就绪。最近快捷键 copy → ok。不到一分钟前
+3 | android.widget.ImageView | click=true | checkable=false checked=false | [48,-1210][1168,-442] | 手势键位：按住 C 下滑复制，V 粘贴，X 剪切，A 全选，Z 撤销。轻点照常打字，上滑输符号，长按弹出原生浮层。当前选中 c，点按切换
+4 | android.widget.Switch | click=true | checkable=true checked=true state=已开启 | [48,-281][1168,-91] | 震动反馈，触发快捷键时轻震一下
+5 | android.widget.RadioGroup | click=true | checkable=true checked=false state=标准 | [48,-91][1168,99] | 下滑灵敏度：标准，触发线 60px · 死区 12px
+6 | android.widget.Switch | click=true | checkable=true checked=false state=已关闭 | [48,99][1168,289] | 详细日志，逐次写入 LSPosed 日志，即时生效
+7 | android.widget.RadioGroup | click=true | checkable=true checked=false state=自动 | [48,289][1168,479] | 外观：自动
+8 | android.widget.Button | click=true | checkable=false checked=false | [48,640][1168,807] | 诊断：一切正常，已展开
+9 | android.widget.Button | click=false | checkable=false checked=false | [48,807][1168,1628] | 诊断详情。模块 3.0.0 (8)。豆包输入法 1.5.11。键盘进程 pid=20841 · hooked=true · svc=true。心跳 12-29 08:00:00 · 不到一分钟前。进程 共 4 个进程写过。最近快捷键 copy → ok · 12-29 08:01。设置通道 已连接 · API 102。配置 震动 开 · 灵敏度 标准 · 日志 关
+10 | android.widget.Button | click=true | checkable=false checked=false | [108,1450][593,1581] | 重新查询
+11 | android.widget.Button | click=true | checkable=false checked=false | [623,1450][1108,1581] | 复制诊断
+12 | android.widget.Button | click=true | checkable=false checked=false | [48,1789][1168,1944] | 使用说明与常见问题
+13 | android.widget.Button | click=true | checkable=false checked=false | [48,1944][1168,2099] | 检查更新，点击检查
+14 | android.widget.Button | click=true | checkable=false checked=false | [48,2098][1168,2253] | GitHub 仓库

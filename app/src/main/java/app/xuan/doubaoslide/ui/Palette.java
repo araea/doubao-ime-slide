@@ -3,61 +3,84 @@ package app.xuan.doubaoslide.ui;
 import android.content.res.Configuration;
 
 /**
- * 设计令牌（色彩）。
+ * 「墨衡」色彩令牌（v3）。三层结构：色值 → 语义别名（就是这些字段）→ 组件只读语义别名。
  *
- * <p>沿用 shadcn/ui 的语义色命名（background / foreground / card / muted / primary / border …），
- * 值由 OKLCH 换算到 sRGB，配色从 shadcn 的 neutral 基色向暖偏移：亮色是纸，暗色是墨，
- * 唯一强调色是赭石。所有组件只认这里的令牌，不写死颜色。
+ * <p><b>墨分五色。</b>亮色是暖宣纸（{@link #bg} 纸底 / {@link #sheet} 纸面 / {@link #field}
+ * 内凹），暗色是墨夜；正文用墨（{@link #fg}），次文两级（{@link #fg2} / {@link #fg3}），
+ * 层级靠明度与发丝线（{@link #line}）而不靠投影。唯一信号色是赭石 {@link #primary}：
+ * 只给选中、开启、触发线越过与主操作。
+ *
+ * <p><b>对比度契约</b>（{@link PaletteTest} 锁定）：所有正文 / 次文 / 元信息文字在
+ * {@code bg / sheet / field} 上都 ≥ 4.5:1；控件边界 {@link #controlLine}（关闭态开关轨道、
+ * 未选分段轨道边）在纸面与纸底上 ≥ 3:1（v2 的 toggleOff 只有 1.5:1，是这次按 WCAG 2.2
+ * 非文本对比度修订的）；强调色上文字 ≥ 4.5:1。状态色只用于状态点与告警文字，永远与文案
+ * 同时出现（不靠颜色单独承载信息）。
+ *
+ * <p>值由 OKLCH 推敲后换算到 sRGB 并逐一实测对比度（见 docs/design/tokens.md）。
  */
 public final class Palette {
 
     public final boolean dark;
 
-    /** 页面底色。 */
+    /** 页面底色（宣纸 / 墨夜）。 */
     public final int bg;
     /** 卡片 / 浮层表面。 */
-    public final int card;
-    /** 正文。 */
+    public final int sheet;
+    /** 内凹表面（键帽、分段轨道、次按钮）。 */
+    public final int field;
+    /** 发丝线与分隔线（装饰性，不承载语义）。 */
+    public final int line;
+    /** 控件边界（开关关闭轨道、分段轨道描边）：非文本对比度 ≥ 3:1。 */
+    public final int controlLine;
+    /** 正文（墨）。 */
     public final int fg;
-    /** 低强调表面（键帽、分段控件底、次级按钮）。 */
-    public final int muted;
-    /** 次级文字，亮/暗两套都保证在 bg 与 card 上 ≥ 5:1。 */
-    public final int mutedFg;
-    /** 描边与分隔线。 */
-    public final int border;
-    /** 品牌强调色（赭石）。 */
+    /** 次级文字。 */
+    public final int fg2;
+    /** 三级文字（元信息、标签、提示）。 */
+    public final int fg3;
+    /** 唯一信号色：赭石。 */
     public final int primary;
-    /** 强调色上的文字与图标。 */
+    /** 强调底上的文字。 */
     public final int primaryFg;
-    /** 强调色的浅底（映射键、选中底色）。 */
+    /** 强调浅底（映射键、选中浅底）。 */
     public final int accentSoft;
-    /** 强调色的描边。 */
+    /** 强调描边（映射键轮廓）。 */
     public final int accentLine;
     /** 运行正常。 */
     public final int success;
     /** 需要留意。 */
     public final int warning;
-    /** 失败 / 危险。 */
+    /** 异常 / 危险。 */
     public final int danger;
-    /** 开关关闭时的轨道。 */
-    public final int toggleOff;
-    /** 按压高亮（fg 的极低透明度）。 */
-    public final int press;
+    /** 反色提示条底。 */
+    public final int inverseBg;
+    /** 反色提示条文字。 */
+    public final int inverseFg;
+    /** 反色提示条上的操作文字。 */
+    public final int inverseAction;
     /** 浮层遮罩。 */
     public final int scrim;
-    /** 卡片阴影强度（0 表示暗色下不画阴影）。 */
-    public final boolean shadow;
+    /** 按压高亮层（墨 / 白，低透明度）。 */
+    public final int pressInk;
+    /** 按压高亮的最大不透明度（0–255）。 */
+    public final int pressAlpha;
+    /** 卡片是否画极轻的下沿沉线（亮色有，暗色靠明度）。 */
+    public final boolean rim;
 
-    private Palette(boolean dark, int bg, int card, int fg, int muted, int mutedFg, int border,
-                    int primary, int primaryFg, int accentSoft, int accentLine, int success,
-                    int warning, int danger, int toggleOff) {
+    private Palette(boolean dark, int bg, int sheet, int field, int line, int controlLine,
+                    int fg, int fg2, int fg3, int primary, int primaryFg, int accentSoft,
+                    int accentLine, int success, int warning, int danger,
+                    int inverseBg, int inverseFg, int inverseAction, int pressInk, int pressAlpha,
+                    boolean rim) {
         this.dark = dark;
         this.bg = bg;
-        this.card = card;
+        this.sheet = sheet;
+        this.field = field;
+        this.line = line;
+        this.controlLine = controlLine;
         this.fg = fg;
-        this.muted = muted;
-        this.mutedFg = mutedFg;
-        this.border = border;
+        this.fg2 = fg2;
+        this.fg3 = fg3;
         this.primary = primary;
         this.primaryFg = primaryFg;
         this.accentSoft = accentSoft;
@@ -65,55 +88,72 @@ public final class Palette {
         this.success = success;
         this.warning = warning;
         this.danger = danger;
-        this.toggleOff = toggleOff;
-        this.press = argb(dark ? 0x14 : 0x0D, dark ? 0xFFFFFF : fg);
-        this.scrim = 0x73000000;
-        this.shadow = !dark;
+        this.inverseBg = inverseBg;
+        this.inverseFg = inverseFg;
+        this.inverseAction = inverseAction;
+        this.pressInk = pressInk;
+        this.pressAlpha = pressAlpha;
+        this.rim = rim;
+        this.scrim = dark ? 0x8C000000 : 0x73000000;
     }
 
     private static Palette LIGHT;
     private static Palette DARK;
 
+    /** 亮色 · 宣纸。 */
     public static Palette light() {
         if (LIGHT == null) {
             LIGHT = new Palette(false,
-                    0xFFF6F3EC, // bg        oklch(0.965 0.010 85)
-                    0xFFFEFDFB, // card      oklch(0.995 0.003 85)
-                    0xFF231D17, // fg        oklch(0.235 0.014 62)
-                    0xFFF0ECE5, // muted     oklch(0.945 0.011 82)
-                    0xFF6C6156, // mutedFg   oklch(0.500 0.022 70)
-                    0xFFE1DCD2, // border    oklch(0.895 0.014 80)
-                    0xFF975100, // primary   oklch(0.500 0.128 62)
-                    0xFFFDFCF9, // primaryFg oklch(0.990 0.004 85)
-                    0xFFFAE2C4, // accentSoft oklch(0.925 0.048 75)
-                    0xFFEDC291, // accentLine oklch(0.840 0.080 70)
-                    0xFF3D865A, // success
-                    0xFFB06D00, // warning
-                    0xFFCF2222, // danger
-                    0xFFD4CFC5  // toggleOff
-            );
+                    0xFFF3EFE6, // bg
+                    0xFFFCFBF8, // sheet
+                    0xFFEAE5DA, // field
+                    0xFFDDD6C9, // line
+                    0xFF8A8073, // controlLine  (3.75:1 vs sheet)
+                    0xFF211B15, // fg           (16.5:1)
+                    0xFF5C5246, // fg2          (7.4:1)
+                    0xFF6B6053, // fg3          (5.9:1)
+                    0xFF9A5200, // primary      (5.7:1)
+                    0xFFFFFDF7, // primaryFg    (5.8:1 on primary)
+                    0xFFF8E5CB, // accentSoft
+                    0xFFB87E38, // accentLine   (3.3:1 vs sheet)
+                    0xFF2F7D52, // success
+                    0xFF9A5B00, // warning
+                    0xFFC0261F, // danger
+                    0xFF231D17, // inverseBg
+                    0xFFF7F3EA, // inverseFg
+                    0xFFF2B56B, // inverseAction
+                    0xFF211B15, // pressInk
+                    22,         // pressAlpha
+                    true);
         }
         return LIGHT;
     }
 
+    /** 暗色 · 墨夜。 */
     public static Palette dark() {
         if (DARK == null) {
             DARK = new Palette(true,
-                    0xFF090C11, // bg        oklch(0.155 0.012 258)
-                    0xFF13171E, // card      oklch(0.205 0.014 258)
-                    0xFFF3F0E9, // fg        oklch(0.955 0.010 85)
-                    0xFF1E232B, // muted     oklch(0.255 0.016 258)
-                    0xFF979FAA, // mutedFg   oklch(0.700 0.018 255)
-                    0xFF282E37, // border    oklch(0.300 0.018 258)
-                    0xFFE3A95E, // primary   oklch(0.775 0.115 72)
-                    0xFF201307, // primaryFg oklch(0.200 0.030 62)
-                    0xFF37230E, // accentSoft oklch(0.275 0.045 65)
-                    0xFF674420, // accentLine oklch(0.420 0.070 65)
-                    0xFF65C98C, // success
-                    0xFFEFAC44, // warning
-                    0xFFF75D59, // danger
-                    0xFF2D333C  // toggleOff
-            );
+                    0xFF0B0E13, // bg
+                    0xFF141920, // sheet
+                    0xFF1C222B, // field
+                    0xFF2A323D, // line
+                    0xFF5D6877, // controlLine  (3.1:1 vs sheet)
+                    0xFFF1EDE4, // fg           (15.1:1)
+                    0xFFAEB5BE, // fg2          (8.5:1)
+                    0xFF8E97A3, // fg3          (6.0:1)
+                    0xFFE8AE63, // primary      (9.0:1)
+                    0xFF231505, // primaryFg    (9.0:1 on primary)
+                    0xFF35240F, // accentSoft
+                    0xFF966A33, // accentLine   (3.7:1 vs sheet)
+                    0xFF6FD19A, // success
+                    0xFFF0B354, // warning
+                    0xFFFF7B72, // danger
+                    0xFFF1EDE4, // inverseBg
+                    0xFF1A1510, // inverseFg
+                    0xFF8A4700, // inverseAction
+                    0xFFFFFFFF, // pressInk
+                    32,         // pressAlpha
+                    false);
         }
         return DARK;
     }
@@ -126,7 +166,7 @@ public final class Palette {
         if (appearance == 2) {
             return dark();
         }
-        boolean night = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        boolean night = config != null && (config.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         return night ? dark() : light();
     }
@@ -136,11 +176,16 @@ public final class Palette {
         return (color & 0x00FFFFFF) | ((a & 0xFF) << 24);
     }
 
-    public static int argb(int alpha, int rgb) {
-        return ((alpha & 0xFF) << 24) | (rgb & 0x00FFFFFF);
+    /** 在 base 上叠一层不透明度为 a（0–255）的 overlay。 */
+    public static int blend(int base, int overlay, int a) {
+        int ia = 255 - a;
+        int r = (((base >> 16) & 0xFF) * ia + ((overlay >> 16) & 0xFF) * a) / 255;
+        int g = (((base >> 8) & 0xFF) * ia + ((overlay >> 8) & 0xFF) * a) / 255;
+        int b = ((base & 0xFF) * ia + (overlay & 0xFF) * a) / 255;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
-    /** 把 sRGB 颜色转成 OKLCH 的明度，仅用于文档/测试断言对比度时不必依赖 Android。 */
+    /** WCAG 相对亮度（纯函数，单测用）。 */
     public static double luminance(int color) {
         return 0.2126 * lin(((color >> 16) & 0xFF) / 255.0)
                 + 0.7152 * lin(((color >> 8) & 0xFF) / 255.0)
@@ -151,6 +196,7 @@ public final class Palette {
         return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     }
 
+    /** WCAG 对比度（纯函数，单测用）。 */
     public static double contrast(int a, int b) {
         double la = luminance(a);
         double lb = luminance(b);

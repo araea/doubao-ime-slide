@@ -1,0 +1,27 @@
+ApplicationSharedMemory.sInstance -> com.android.internal.os.ApplicationSharedMemory@d2c7717
+Typeface preinstalled map + init ok
+context ok: 1216x2640 density=2.9750001 statusBar=119 navBar=131 animOff=true
+wrote home-light.png 284129B
+wrote a11y-home.txt
+wrote home-dark.png 280552B
+wrote diagnostics-light.png 229103B
+wrote a11y-diagnostics.txt
+wrote diagnostics-dark.png 227556B
+wrote bottom-light.png 229103B
+wrote help-light.png 522409B
+wrote a11y-help.txt
+wrote help-bottom-light.png 522673B
+wrote large-font-light.png 330636B
+wrote unlinked-light.png 287557B
+wrote snackbar-light.png 289068B
+wrote unmapped-key-light.png 281767B
+onDraw-only alloc: 4369.066666666667 B/frame
+View.draw alloc: 4915.2 B/frame
+alloc probe: drawText=327.68 drawRR=0.0 staticLayout.draw=0.0 save/scale/path=0.0 drawCircle=0.0 measureText=0.0
+alloc probe3: StaticLayout.draw=65.536 B/call; Glyphs.draw(COPY)=32.768 B/call; 26x drawRoundRect=851.968 B
+alloc probe4: v2 KeyboardCardView.onDraw string allocations = 2129.92 B/frame
+alloc probe2 (1000 iters, 32B granularity): cjk.drawText=327.68 serifFirst20=0.0 serifCJK.drawText=0.0 monoAscii.drawText=0.0 concat=1310.72
+frame[home-light]: median 2.581 ms/frame  min 2.196 ms  alloc 4837.2 B/frame
+frame[home-dark]: median 1.603 ms/frame  min 1.591 ms  alloc 4837.2 B/frame
+frame[diagnostics-light]: median 2.005 ms/frame  min 1.420 ms  alloc 2418.6 B/frame
+rendered to /data/data/com.termux/files/usr/tmp/v3render
