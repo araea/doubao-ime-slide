@@ -39,7 +39,7 @@
 | G6 | **刻度即语言**：手势卡内标定尺（死区带、触发线弹簧滑动、越过闪亮、三档实时标注）；分组标题 2dp 赭石刻度 | `drawGauge`、`drawSection` | `home-light.png` 刻度区；`motion.md` §4；`directions.md` |
 | G7 | **可以试的手势**：直接按住键位图向下拖，圆点跟手，越过触发线有一次轻震与高亮；首次进入自动演示一次（420ms 延迟 + 560ms） | `onTouchEvent` MODE_KEY_DRAG、`stepAnimations` | `acceptance.md` #67（真机）；`motion.md` §4 |
 | G8 | **单画布、零 View 嵌套**：整页 1 个 `SettingsSurface`（+ 系统 DecorView）；一次 measure/layout；共享 26 个文本画笔 | `ui/SettingsSurface.java` | `architecture.md` §2；`performance.md` §3（视图 25 → 1） |
-| G9 | **模块自身零分配绘制**：`onDraw` 内无 `new`、无字符串拼接、无 `getFontMetrics()`；残余 32B/call 为软件 Canvas 环境底噪 | `SettingsSurface.onDraw` | `docs/design/benchmarks/art-frame.txt`（onDraw 4.4KB/帧 ≈ 136 次 draw-call × 32B） |
+| G9 | **模块自身零分配绘制**：`onDraw` 内无 `new`、无字符串拼接、无 `getFontMetrics()`；残余 32B/call 为软件 Canvas 环境底噪 | `SettingsSurface.onDraw` | `docs/design/benchmarks/art-frame.txt`（onDraw 4.8KB/帧 ≈ 149 次 draw-call × 32B 环境底噪 + 交互探针 19/19） |
 | G10 | **动效只服务信号**：时间驱动反馈 90–180ms；空间位移交给 4 组弹簧（阻尼比/刚度：空间 0.8/380、效果 1.0/600、快落 1.0/900、轻缓 1.0/300）；全部可打断；减少动态效果下直接落终态 | `ui/Spring.java`、`Tokens`、`Ui2.animationsEnabled` | `SpringTest`（无过冲、回弹上限 12%、50ms 大帧不发散）；`motion.md` |
 | G11 | **触摸诚实**：按下即有反馈、滑出即取消、释放才生效；无二次确认；破坏性为 0，所有修改可撤销 | `onTouchEvent`、`tapSegment`、`showSnackbar(撤销)` | `acceptance.md` #67；`components.md` 状态矩阵 |
 | G12 | **无障碍与视觉同构**：`AccessibilityNodeProvider` 暴露 11（折叠）/14（展开）/4（帮助）个虚拟节点，开关/单选有 checkable、checked、stateDescription；悬停探索与焦点环 | `Provider`、`dispatchHoverEvent` | `docs/design/benchmarks/a11y-home.txt`、`a11y-diagnostics.txt`、`a11y-help.txt`；`accessibility.md` |

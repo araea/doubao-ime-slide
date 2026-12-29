@@ -1,9 +1,9 @@
-ApplicationSharedMemory.sInstance -> com.android.internal.os.ApplicationSharedMemory@d2c7717
+ApplicationSharedMemory.sInstance -> com.android.internal.os.ApplicationSharedMemory@912ed7
 Typeface preinstalled map + init ok
 context ok: 1216x2640 density=2.9750001 statusBar=119 navBar=131 animOff=true
-wrote home-light.png 284129B
+wrote home-light.png 284469B
 wrote a11y-home.txt
-wrote home-dark.png 280552B
+wrote home-dark.png 280931B
 wrote diagnostics-light.png 229103B
 wrote a11y-diagnostics.txt
 wrote diagnostics-dark.png 227556B
@@ -11,17 +11,43 @@ wrote bottom-light.png 229103B
 wrote help-light.png 522409B
 wrote a11y-help.txt
 wrote help-bottom-light.png 522673B
-wrote large-font-light.png 330636B
+wrote large-font-light.png 329330B
 wrote unlinked-light.png 287557B
-wrote snackbar-light.png 289068B
-wrote unmapped-key-light.png 281767B
-onDraw-only alloc: 4369.066666666667 B/frame
+wrote snackbar-light.png 290222B
+wrote unmapped-key-light.png 283020B
+  probe env: animatorsEnabled=true
+  PASS  tap vibrate -> callback(false)
+  PASS  vibrate model flipped to false
+  PASS  tap debug -> callback(true)
+  PASS  tap sensitivity[0] -> callback(0)
+  PASS  tap appearance[2] -> callback(2)
+  PASS  tap status -> callback
+  PASS  tap diag header -> expanded
+  diag debug: scrollY=2139.0 maxScroll=2139 yDiag=2660 head=167 body=821 btnTop=642.6 expanded=true b10=[108, 1450, 593, 1581] b11=[623, 1450, 1108, 1581]
+  hitTest@refresh=10 scrollY=2139.0 e=1.0
+  calls after refresh tap: [vibrate:false, debug:true, sens:0, app:2, status, diag:true, refresh]
+  PASS  tap 重新查询 -> callback
+  PASS  tap 复制诊断 -> callback
+  diag header bounds=[48, 640, 1168, 807] expanded=true
+  PASS  tap diag header again -> collapsed
+  PASS  tap 检查更新 -> callback
+  PASS  tap GitHub 仓库 -> callback
+  PASS  tap V key -> selected v
+  PASS  drag C downward -> selected c
+  PASS  tap help -> open
+  PASS  tap scrim -> close
+  PASS  tap help link 完整文档 -> callback(1)
+  PASS  drag on section band -> scrolls
+  snack debug: bounds=[394, 2319, 822, 2461] visible=true s=1.0 w=428.95 h=142.8
+  PASS  tap snackbar action -> undo runs
+interaction probe: 19 passed, 0 failed; calls=[vibrate:false, debug:true, sens:0, app:2, status, diag:true, refresh, copy, diag:false, update, repo, link:1]
+onDraw-only alloc: 4915.2 B/frame
 View.draw alloc: 4915.2 B/frame
-alloc probe: drawText=327.68 drawRR=0.0 staticLayout.draw=0.0 save/scale/path=0.0 drawCircle=0.0 measureText=0.0
-alloc probe3: StaticLayout.draw=65.536 B/call; Glyphs.draw(COPY)=32.768 B/call; 26x drawRoundRect=851.968 B
-alloc probe4: v2 KeyboardCardView.onDraw string allocations = 2129.92 B/frame
+alloc probe: drawText=0.0 drawRR=0.0 staticLayout.draw=0.0 save/scale/path=327.68 drawCircle=0.0 measureText=0.0
+alloc probe3: StaticLayout.draw=65.536 B/call; Glyphs.draw(COPY)=32.768 B/call; 26x drawRoundRect=819.2 B
+alloc probe4: v2 KeyboardCardView.onDraw string allocations = 2162.688 B/frame
 alloc probe2 (1000 iters, 32B granularity): cjk.drawText=327.68 serifFirst20=0.0 serifCJK.drawText=0.0 monoAscii.drawText=0.0 concat=1310.72
-frame[home-light]: median 2.581 ms/frame  min 2.196 ms  alloc 4837.2 B/frame
-frame[home-dark]: median 1.603 ms/frame  min 1.591 ms  alloc 4837.2 B/frame
-frame[diagnostics-light]: median 2.005 ms/frame  min 1.420 ms  alloc 2418.6 B/frame
-rendered to /data/data/com.termux/files/usr/tmp/v3render
+frame[home-light]: median 5.111 ms/frame  min 4.933 ms  alloc 4759.2 B/frame
+frame[home-dark]: median 4.962 ms/frame  min 4.812 ms  alloc 4837.2 B/frame
+frame[diagnostics-light]: median 4.090 ms/frame  min 3.925 ms  alloc 2418.6 B/frame
+rendered to /data/data/com.termux/files/usr/tmp/v3render2

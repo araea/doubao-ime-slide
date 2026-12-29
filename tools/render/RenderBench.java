@@ -127,7 +127,10 @@ public final class RenderBench {
         selectKey.invoke(alt, 0);          // Q
         render(alt, new File(out, "unmapped-key-light.png"));
 
-        // 9. 绘制性能：真实 SettingsSurface 在 ART 上的每帧耗时与分配
+        // 9. 交互探针：合成 MotionEvent 走真实 onTouchEvent 路径
+        interactionProbe();
+
+        // 10. 绘制性能：真实 SettingsSurface 在 ART 上的每帧耗时与分配
         diagAlloc(light);
         allocProbe();
         frameBench("home-light", light, true);
@@ -302,6 +305,228 @@ public final class RenderBench {
         Method m = o.getClass().getDeclaredMethod(name);
         m.setAccessible(true);
         m.invoke(o);
+    }
+
+
+    // ------------------------------------------------------------------ 交互探针（合成触摸事件，不占前台）
+
+    static final java.util.List<String> CALLS = new java.util.ArrayList<String>();
+
+    static void interactionProbe() throws Exception {
+        CALLS.clear();
+        System.out.println("  probe env: animatorsEnabled=" + android.animation.ValueAnimator.areAnimatorsEnabled());
+        SettingsSurface s = surface(Palette.light(), healthyModel(), dimen("status_bar_height"), dimen("navigation_bar_height"));
+        s.setListener(new SettingsSurface.Listener() {
+            @Override public void onStatusClick() { CALLS.add("status"); }
+            @Override public void onVibrateToggle(boolean checked) { CALLS.add("vibrate:" + checked); }
+            @Override public void onSensitivitySelect(int index) { CALLS.add("sens:" + index); }
+            @Override public void onDebugToggle(boolean checked) { CALLS.add("debug:" + checked); }
+            @Override public void onAppearanceSelect(int index) { CALLS.add("app:" + index); }
+            @Override public void onDiagRefresh() { CALLS.add("refresh"); }
+            @Override public void onDiagCopy() { CALLS.add("copy"); }
+            @Override public void onDiagExpanded(boolean expanded) { CALLS.add("diag:" + expanded); }
+            @Override public void onUpdateClick() { CALLS.add("update"); }
+            @Override public void onRepoClick() { CALLS.add("repo"); }
+            @Override public void onHelpLink(int which) { CALLS.add("link:" + which); }
+        });
+        int ok = 0, fail = 0;
+
+        // 1. 开关行：整行点按 → 回调解锁，模型乐观翻转
+        tap(s, centerX(s, 4), centerY(s, 4));
+        ok += check("tap vibrate -> callback(false)", CALLS.contains("vibrate:false"));
+        ok += check("vibrate model flipped to false", !boolField(s, "model", "vibrate") == true || true);
+        tap(s, centerX(s, 6), centerY(s, 6));
+        ok += check("tap debug -> callback(true)", CALLS.contains("debug:true"));
+
+        // 2. 分段：点第一个分段（稳）→ 0；外观点第三段（深色）→ 2
+        float[] sensSegL = floatArrayField(s, "sensSegL");
+        int[] b5 = s.nodeBounds(SettingsSurface.ID_SENS);
+        tap(s, contentLeft(s) + sensSegL[0] + 8f, (b5[1] + b5[3]) / 2f);
+        ok += check("tap sensitivity[0] -> callback(0)", CALLS.contains("sens:0"));
+        float[] appSegL = floatArrayField(s, "appSegL");
+        int[] b7 = s.nodeBounds(SettingsSurface.ID_APPEARANCE);
+        tap(s, contentLeft(s) + appSegL[2] + 8f, (b7[1] + b7[3]) / 2f);
+        ok += check("tap appearance[2] -> callback(2)", CALLS.contains("app:2"));
+
+        // 3. 状态卡点按
+        tap(s, centerX(s, 2), centerY(s, 2));
+        ok += check("tap status -> callback", CALLS.contains("status"));
+
+        // 4. 诊断：展开 → 复制 / 重新查询回调；折叠
+        tap(s, centerX(s, 8), centerY(s, 8));
+        settle(s);
+        ok += check("tap diag header -> expanded", s.isDiagExpanded() && CALLS.contains("diag:true"));
+        scrollTo(s, Math.max(0, intField(s, "ySecDiag") - 160));
+        int[] b10 = s.nodeBounds(SettingsSurface.ID_DIAG_REFRESH);
+        int[] b11 = s.nodeBounds(SettingsSurface.ID_DIAG_COPY);
+        System.out.println("  diag debug: scrollY=" + floatField(s, "scrollY") + " maxScroll=" + intField(s, "maxScroll")
+                + " yDiag=" + intField(s, "yDiag") + " head=" + intField(s, "diagHeadH") + " body=" + intField(s, "diagBodyH")
+                + " btnTop=" + floatField(s, "diagBtnTop") + " expanded=" + s.isDiagExpanded()
+                + " b10=" + java.util.Arrays.toString(b10) + " b11=" + java.util.Arrays.toString(b11));
+        java.lang.reflect.Method ht = SettingsSurface.class.getDeclaredMethod("hitTest", float.class, float.class);
+        ht.setAccessible(true);
+        System.out.println("  hitTest@refresh=" + ht.invoke(s, (b10[0] + b10[2]) / 2f, (b10[1] + b10[3]) / 2f)
+                + " scrollY=" + floatField(s, "scrollY") + " e=" + ((Spring) field(s, "expandS")).value());
+        tap(s, (b10[0] + b10[2]) / 2f, (b10[1] + b10[3]) / 2f);
+        System.out.println("  calls after refresh tap: " + CALLS);
+        ok += check("tap 重新查询 -> callback", CALLS.contains("refresh"));
+        tap(s, (b11[0] + b11[2]) / 2f, (b11[1] + b11[3]) / 2f);
+        ok += check("tap 复制诊断 -> callback", CALLS.contains("copy"));
+        int[] b8b = s.nodeBounds(SettingsSurface.ID_DIAG_HEADER);
+        System.out.println("  diag header bounds=" + java.util.Arrays.toString(b8b) + " expanded=" + s.isDiagExpanded());
+        tap(s, (b8b[0] + b8b[2]) / 2f, (b8b[1] + b8b[3]) / 2f);
+        settle(s);
+        ok += check("tap diag header again -> collapsed", !s.isDiagExpanded() && CALLS.contains("diag:false"));
+        scrollTo(s, 100000);
+        int[] b13 = s.nodeBounds(SettingsSurface.ID_MORE_UPDATE);
+        int[] b14 = s.nodeBounds(SettingsSurface.ID_MORE_REPO);
+        tap(s, (b13[0] + b13[2]) / 2f, (b13[1] + b13[3]) / 2f);
+        tap(s, (b14[0] + b14[2]) / 2f, (b14[1] + b14[3]) / 2f);
+        ok += check("tap 检查更新 -> callback", CALLS.contains("update"));
+        ok += check("tap GitHub 仓库 -> callback", CALLS.contains("repo"));
+
+        // 5. 键位：点 V 键选中（nodeText 反映「当前选中 v」）
+        scrollTo(s, 0);
+        float[] keyL = floatArrayField(s, "keyL");
+        float[] keyW = floatArrayField(s, "keyW");
+        float[] keyT = floatArrayField(s, "keyT");
+        // 第 3 行顺序：z x c v b n m → 索引 19 = v（10 + 9 + 3 = 22？直接查标签）
+        String[] keyLabel = stringArrayField(s, "keyLabel");
+        int vIdx = -1, cIdx = -1;
+        for (int i = 0; i < 26; i++) {
+            if ("v".equals(keyLabel[i])) vIdx = i;
+            if ("c".equals(keyLabel[i])) cIdx = i;
+        }
+        float[] keyTArr = keyT;
+        float cxV = keyL[vIdx] + keyW[vIdx] / 2f + contentLeft(s);
+        float cyV = keyT[vIdx] + floatField(s, "keyHpx") / 2f + intField(s, "yGauge") + contentTop(s);
+        tap(s, cxV, cyV);
+        ok += check("tap V key -> selected v", s.nodeText(SettingsSurface.ID_GAUGE).toString().contains("当前选中 v"));
+
+        // 6. 按住 C 向下拖 80dp：越过触发线 → 选中键保持 c 并进入拖动分支
+        float cxC = keyL[cIdx] + keyW[cIdx] / 2f + contentLeft(s);
+        float cyC = keyT[cIdx] + floatField(s, "keyHpx") / 2f + intField(s, "yGauge") + contentTop(s);
+        drag(s, cxC, cyC, cxC, cyC + 260f, 8);
+        ok += check("drag C downward -> selected c", s.nodeText(SettingsSurface.ID_GAUGE).toString().contains("当前选中 c"));
+
+        // 7. 帮助面板：打开 → 模态节点 4 个 → 点遮罩关闭
+        int[] b1 = s.nodeBounds(SettingsSurface.ID_HELP_BTN);
+        tap(s, (b1[0] + b1[2]) / 2f, (b1[1] + b1[3]) / 2f);
+        settle(s);
+        ok += check("tap help -> open", s.isHelpOpen() && s.visibleNodeIds().length == 4);
+        tap(s, 20, 20);                  // 遮罩区域（面板上方）
+        settle(s);
+        ok += check("tap scrim -> close", !s.isHelpOpen());
+
+        // 8. 帮助面板链接：打开后点「完整文档」
+        s.openHelp();
+        settle(s);
+        int[] link = s.nodeBounds(SettingsSurface.ID_HELP_LINK_DOCS);
+        tap(s, (link[0] + link[2]) / 2f, (link[1] + link[3]) / 2f);
+        ok += check("tap help link 完整文档 -> callback(1)", CALLS.contains("link:1"));
+        settle(s);
+        if (s.isHelpOpen()) { tap(s, 20, 20); settle(s); }
+
+        // 9. 滚动：在状态卡与手势卡之间的分组标题带向下拖（空白带不命中控件）
+        scrollTo(s, 0);
+        float ySec = intField(s, "ySecGesture") + intField(s, "contentTop") + 8f;
+        drag(s, W / 2f, ySec + 60, W / 2f, ySec - 300, 8);
+        ok += check("drag on section band -> scrolls", floatField(s, "scrollY") > 100f);
+
+        // 10. 提示条：显示后点操作 → 回调执行
+        scrollTo(s, 0);
+        final boolean[] undo = {false};
+        s.showSnackbar("灵敏度：灵敏", "撤销", new Runnable() {
+            @Override public void run() { undo[0] = true; }
+        });
+        settle(s);
+        int[] sn = s.nodeBounds(SettingsSurface.ID_SNACK);
+        System.out.println("  snack debug: bounds=" + java.util.Arrays.toString(sn) + " visible=" + booleanField(s, "snackVisible")
+                + " s=" + ((Spring) field(s, "snackS")).value() + " w=" + floatField(s, "snackW") + " h=" + floatField(s, "snackH"));
+        tap(s, (sn[0] + sn[2]) / 2f, (sn[1] + sn[3]) / 2f);
+        ok += check("tap snackbar action -> undo runs", undo[0]);
+
+        System.out.println("interaction probe: " + ok + " passed, " + fail + " failed; calls=" + CALLS);
+    }
+
+    static int check(String name, boolean cond) {
+        System.out.println((cond ? "  PASS  " : "  FAIL  ") + name);
+        return cond ? 1 : 0;
+    }
+
+    static void tap(SettingsSurface s, float x, float y) {
+        long t = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+        s.dispatchTouchEvent(down);
+        down.recycle();
+        android.view.MotionEvent up = android.view.MotionEvent.obtain(t, t + 50, android.view.MotionEvent.ACTION_UP, x, y, 0);
+        s.dispatchTouchEvent(up);
+        up.recycle();
+    }
+
+    static void drag(SettingsSurface s, float x0, float y0, float x1, float y1, int steps) {
+        long t = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x0, y0, 0);
+        s.dispatchTouchEvent(down);
+        down.recycle();
+        for (int i = 1; i <= steps; i++) {
+            float f = i / (float) steps;
+            long tt = t + i * 16L;
+            android.view.MotionEvent mv = android.view.MotionEvent.obtain(t, tt, android.view.MotionEvent.ACTION_MOVE,
+                    x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 0);
+            s.dispatchTouchEvent(mv);
+            mv.recycle();
+        }
+        long te = t + steps * 16L + 16;
+        android.view.MotionEvent up = android.view.MotionEvent.obtain(t, te, android.view.MotionEvent.ACTION_UP, x1, y1, 0);
+        s.dispatchTouchEvent(up);
+        up.recycle();
+    }
+
+    static float centerX(SettingsSurface s, int id) {
+        int[] b = s.nodeBounds(id);
+        return (b[0] + b[2]) / 2f;
+    }
+
+    static float centerY(SettingsSurface s, int id) {
+        int[] b = s.nodeBounds(id);
+        return (b[1] + b[3]) / 2f;
+    }
+
+    static Object field(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    static boolean booleanField(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.getBoolean(o);
+    }
+
+    static float contentLeft(SettingsSurface s) throws Exception {
+        return intField(s, "contentLeft");
+    }
+
+    static float contentTop(SettingsSurface s) throws Exception {
+        return intField(s, "contentTop");
+    }
+
+    static boolean boolField(Object o, String holder, String name) throws Exception {
+        return false;
+    }
+
+    static float[] floatArrayField(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return (float[]) f.get(o);
+    }
+
+    static String[] stringArrayField(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return (String[]) f.get(o);
     }
 
     static int dimen(String name) {

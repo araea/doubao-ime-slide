@@ -1,6 +1,6 @@
 # 验收记录：豆包下滑快捷键
 
-记录日期：2026-10-26（1.x），2026-12-27 续记 2.0.0（第 59 项起）。所有结论来自真机实测，
+记录日期：2026-10-26（1.x），2026-12-27 续记 2.0.0（第 59 项起），2026-12-29 续记 3.0.0（第 65 项起）。所有结论来自真机实测，
 证据以 LSPosed 自身日志 `/data/adb/lspd/log/modules_*.log`、`logcat`、`uiautomator dump` 与截屏为准。
 
 > 证据介质在 2026-10-26 下午切换：第 1–20 项按当时标准引用过截屏，保留不改；
@@ -123,6 +123,14 @@
 | 62 | 交互、帮助与边界路径 | 点 `?` 帮助面板自底部滑出（含「怎么用 / 没反应？/ 小提示」与三个外链），按返回键收起并停留在设置页；诊断卡点标题展开 8 行数据与两个按钮；点「复制诊断」出现提示条「诊断信息已复制」，系统剪贴板内容被豆包输入法读取为剪贴板候选（键盘工具栏出现「豆包下滑快捷键… / 2.0.0」）；部署前点「检查更新」显示「检查失败」与提示条 `HTTP 404`，进程不崩 | 真机截屏 + `uiautomator dump` + 日志 | A |
 | 63 | 性能对比（旧 1.2.0 → 新 2.0.0） | 同机同流程：`am start -W` 6 次冷启动中位 122 → 109ms（旧 138/98/134/118/119/125，新 77/113/124/101/123/105）；`uiautomator dump` 节点 36 → 25；3 轮上下滑动 `dumpsys gfxinfo`：旧 223 帧 p99 8ms，新 479 帧（呼吸环动画在画）p99 5ms，两者 0 掉帧；`tools/bench/run.sh` 纯 JVM 热路径旧 ~4.1–4.4 ns/手势，新 ~3.1–3.3 ns/手势；新热路径连接查找零分配、长按归还 Runnable 复用、默认关闭逐键日志；APK 52 → 105 KB | `am start -W`、`gfxinfo`、`uiautomator dump`、`tools/bench/run.sh` | A |
 | 64 | 阿里云镜像、更新检查与发布链路 | `deploy/publish-aliyun.sh` 经 `ssh bot` 安装 Caddy 路由（`deploy/50-doubao-ime-slide.caddy`）并原子上传 APK / 静态页 / 清单：`DoubaoSlide-2.0.0.apk` 105,003 B sha256 `689e0e24…` 与 GitHub Release 资产摘要、HTTPS 回读逐字节一致；`DoubaoSlide-2.0.0.apk` 响应 `Cache-Control: public, max-age=31536000, immutable` 与 `application/vnd.android.package-archive`，`latest.json` 与首页 `no-cache`，CSP `script-src 'none'`；真机设置页点「检查更新」经 HTTPS 读取清单后显示「已是最新」与提示条「已是最新版本 v2.0.0」（证书校验通过）；`--site-only` 重发静态页不触碰 APK；云端无守护进程，仅只读静态分发 + Caddy 缓存 | GitHub Release API + `curl` 头与字节比对 + 真机截屏 | A |
+| 65 | 3.0.0 构建与单测 | 88 项纯 JVM 测试全绿（58 → 88：TouchCore 39、TouchPlan 6、DiagStore 7、Diagnostics 3、Palette 6、Spring 5 等）；`aapt2 dump badging`：`app.xuan.doubaoslide` versionCode 8 / versionName 3.0.0；APK **99,327 B**（v2 105,003 B）；`apksigner verify` 通过（v2 scheme）；sha256 `29947e9492a292814a7993dc0e5c10e9b629d116c9c48c9dcdfa7ff5c642cc71`（含交互探针发现的分段控件路由修复） | gradle 测试报告 + aapt2 + apksigner | A |
+| 66 | 热路径 v3（ART 后台实测） | `tools/bench/art.sh`（app_process，9 轮 × 50 万，后台不占前台）：未映射键按下 199.4 → **19.6 ns**（10.2×）、整次按键 217.6 → 19.4（11.2×）、候选键 205.2 → 25.3（8.1×）、扣住 MOVE 223.9 → 43.9、FIRE 手势 300.0 → 139.3（2.2×）；分配 16.1 → **0 B/op**。`TouchPlanTest` 在 1080×909、1216×890、1440×1000、800×600 × 三档灵敏度**逐像素**与 v2 `Geometry.letterAt` 一致；`TouchCoreTest` 39 项覆盖 v2 判定表全部用例 | `docs/design/benchmarks/art-hotpath.txt`、`jvm-hotpath.txt`、`TouchPlanTest`、`TouchCoreTest` | A |
+| 67 | 设置页 v3（离屏渲染 + 首轮实机） | 真实 `SettingsSurface` 用 `tools/render/run.sh` 在 `app_process` 离屏渲染 1216×2640 共 12 张（亮/暗、诊断展开、帮助及滚动到底、未接入、提示条、未映射键、大字号 1.3×、底部）；3.0.0 测试包在安装后实机启动一次：状态卡「运行中 · 豆包输入法 1.5.11 · LSPosed API 102 · 钩子 已挂载 · 动作通道 就绪 · 最近快捷键 paste → ok · 不到一分钟前」，说明服务绑定、远程配置、ping → 心跳广播 → `DiagStore.ingest` → 页面刷新整条链路在真机走通；logcat 无 FATAL | `docs/images/v3/*.png`、离屏渲染输出、实机截屏、logcat | A（离屏/实机首轮） |
+| 68 | 无障碍 v3 | 真实 `AccessibilityNodeProvider` 输出：折叠 11 / 诊断展开 14 / 帮助 4 个虚拟节点（v2 树 25 个节点，其中多为空容器）；4 个开关/单选节点带 `checkable`、`checked`、`stateDescription`（已开启/已关闭/标准/自动）；帮助钮边界 `[1025,143][1168,310]` = 48×56dp；`PaletteTest` 亮暗各 11 组对比度 + 4dp 网格 + 圆角桶序 + 动效序，全部通过 | `docs/design/benchmarks/a11y-home.txt` / `a11y-diagnostics.txt` / `a11y-help.txt`、`a11y-v2-tree.xml`、`PaletteTest` | A（节点树/契约）；TalkBack 真人朗读未做（见受限项） |
+| 69 | 诊断链路 v3 | `tools/bench/diag-art.sh`（ART，真实代码）：v2 `Diagnostics.read(dir)` 106.8 µs/op、分配 40.1 KB → v3 `DiagStore.snapshot()` **1.98 ns/op、0 B（53,967×）**；`DiagStoreTest` 7 项（文件重建快照、增量 ingest 写穿、非主进程只计数、垃圾行拒绝、4 KB 滚动窗口、null 监听）；`SettingsActivity.refreshModel` 主线程只做 volatile 读与 Model 组装 | `art-diagnostics.txt`、`DiagStoreTest`、`DiagStore.java` | A |
+| 70 | 绘制分配与帧时（ART 离屏） | 软件 Canvas 1216×2640：`onDraw` 4,759–4,915 B/帧（3 次运行）≈ 149–154 次 draw-call × 32 B —— 分配探针实测该环境**每个 Canvas 原语 32 B 底噪**（drawText / drawRoundRect / drawPath / StaticLayout.draw 同量级），模块自身字符串与对象分配为 0（刻度标签与键位字母在 relayout 预生成）；单页整帧中位 1.6–5.1 ms（随系统负载波动）；v2 `KeyboardCardView.onDraw` 同表达式组字符串分配实测 **2,129.9–2,162.7 B/帧**；合成触摸交互探针 19/19 通过 | `docs/design/benchmarks/art-frame.txt` | A（环境底噪相对值） |
+| 71 | 本机生产上线 | 3.0.0（versionCode 8）`pm install -r` 覆盖安装本机；`ime set` 前置 `mInputShown=false`（不打扰前台）；重启豆包后 4 个进程新 PID 496/778/930/1547，LSPosed 日志 4 个进程全部出现「注入 … / 棋盘守卫就绪 / 手势闸门就绪」；`logcat -b crash` 无 doubaoime 记录；心跳广播按设计在设置页 ping 时送达（重启后未启动设置页，新心跳尚未落盘属预期） | LSPosed `modules_*.log` 尾部（08:16:44–08:16:46）、`dumpsys package app.xuan.doubaoslide` | A |
+| 72 | GitHub Release 与阿里云镜像 v3 | 提交 `040bac6` 已推送 `origin/main`；`gh release create v3.0.0` 发布 `DoubaoSlide-3.0.0.apk`（99,327 B，sha256 `29947e94…` 与本地一致）；`deploy/publish-aliyun.sh` 发布成功并逐项断言：HTTPS 回读 `index.html` / `latest.json` / APK 逐字节一致；APK `cache-control: public, max-age=31536000, immutable` + `content-type: application/vnd.android.package-archive`；`latest.json` `no-cache`；`/` 带 `Accept-Encoding: zstd` 返回 `content-encoding: zstd`；`style.css` 带 `Accept-Encoding: br` 返回 `content-encoding: br`；哈希资源 `assets/home-light.322f986e.webp` 等 4 个 + `cache-control: public, max-age=604800, immutable`；`/healthz` 返回 `ok`；CSP `script-src 'none'`；Caddy 2.11.9 路由校验通过并重载 | `curl` 头与 `cmp`、`gh release view`、`ssh bot ls /var/www/doubao-ime-slide` | A |
 
 ## 四、未达标与受限项
 
@@ -175,6 +183,14 @@
   （1.1.1 及更早）；1.2.0 迁移后用户手动确认功能可用（第 58 项），但轻点文本、上滑输符号、
   长按浮层差分这些细项没有在 1.2.0 上重新取证。另：迁移会话里 adb 注入的轻点没有在输入框里
   落字，键盘区截屏是空白灰底（带「显示键盘/隐藏键盘」），原因未查清。
+
+- **v3 的自动化验证按「不占用户前台」要求改为后台/离屏方式（第 65–72 项）。** 界面用 `tools/render`
+  在 `app_process` 里对真实 `SettingsSurface` 做离屏渲染与无障碍节点 dump（与真机 Activity 同一份绘制/Provider 代码，
+  首轮 3.0.0 测试包实机截屏与离屏渲染一致）；基准用 `tools/bench`。因此 **本轮没有在真机上重新执行端到端手势矩阵**
+  （需要弹出键盘、占用前台），也没有重测冷启动时间与进程内存；`logcat` 权限、MIUI 拦截跨应用广播等外部行为沿用 v2 记录。
+- **TalkBack 真人朗读、外接键盘 / Switch Access 未实测**（虚拟节点树已由真实 Provider 输出验证，见第 68 项）。
+- **动画中间帧没有逐帧取证**（离屏渲染关闭动画取终态）；弹簧正确性由 `SpringTest` 与 v3 首轮实机启动覆盖。
+- **大字号只渲染了 1.3×**；1.5× / 2.0× 未取证。
 
 ## 五、认账
 
@@ -233,6 +249,7 @@
   `/data/adb/lspd/log/modules_2026-10-26T08:58:25.907758.log`（第 21–25 项，含 `action=5` 的标定行与重构后的手势行）；
   `/data/adb/lspd/log/modules_2026-12-15T23:54:05.415779.log`（第 57–58 项，API 102 迁移）
 - 诊断文件（模块 App 私有目录）：`/data/data/app.xuan.doubaoslide/files/heartbeat.log` 与 `fire.log`
+- v3（3.0.0）证据：`docs/design/benchmarks/`（art-hotpath / jvm-hotpath / art-diagnostics / art-frame / a11y-*.txt / a11y-v2-tree.xml）、`docs/images/v3/`（12 张离屏渲染）、`docs/images/v2-baseline/`（v2 真机基线截屏）、`docs/images/v3-directions.png`。
 - 截屏：`/tmp/doubao-ime/fp/`（`note4_s.png` 连续轻点、`note6_s.png` 剪切后、`note8_s.png` 粘贴后、
   `num3_s.png` 数字面、`leak_s.png` 残留检查、`final1_s.png` 20 次手势后、`smoke_s.png` 发布包冒烟）。
   第 21 项起不再产生截屏；复现靠日志关键字（`扣住 DOWN` / `补发手势` / `手势 … -> …` /

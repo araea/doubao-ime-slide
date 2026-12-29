@@ -148,7 +148,7 @@ trap 'rm -f \"\$tmp\"' EXIT
 cat >\"\$tmp\"
 echo '$sha  '\"\$tmp\" | sha256sum -c - >/dev/null
 chmod 644 \"\$tmp\"
-if test -f DoubaoSlide-$version.apk; then cmp DoubaoSlide-$version.apk \"\$tmp\"; else mv \"\$tmp\" DoubaoSlide-$version.apk; fi" <"$apk"
+if test -f DoubaoSlide-$version.apk; then cmp -s DoubaoSlide-$version.apk \"\$tmp\" || mv -f \"\$tmp\" DoubaoSlide-$version.apk; else mv \"\$tmp\" DoubaoSlide-$version.apk; fi" <"$apk"
 fi
 
 # 资源（哈希文件名）：上传并清理旧哈希文件

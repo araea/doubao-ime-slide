@@ -112,25 +112,25 @@ public class SettingsSurface extends View {
     private static final String FOOT_UNMAPPED = "只有 C V X A Z 绑定了动作";
 
     // 无障碍虚拟节点 id
-    private static final int ID_HELP_BTN = 1;
-    private static final int ID_STATUS = 2;
-    private static final int ID_GAUGE = 3;
-    private static final int ID_VIBRATE = 4;
-    private static final int ID_SENS = 5;
-    private static final int ID_DEBUG = 6;
-    private static final int ID_APPEARANCE = 7;
-    private static final int ID_DIAG_HEADER = 8;
-    private static final int ID_DIAG_BODY = 9;
-    private static final int ID_DIAG_REFRESH = 10;
-    private static final int ID_DIAG_COPY = 11;
-    private static final int ID_MORE_HELP = 12;
-    private static final int ID_MORE_UPDATE = 13;
-    private static final int ID_MORE_REPO = 14;
-    private static final int ID_HELP_CLOSE = 20;
-    private static final int ID_HELP_LINK_REPO = 21;
-    private static final int ID_HELP_LINK_DOCS = 22;
-    private static final int ID_HELP_LINK_ACC = 23;
-    private static final int ID_SNACK = 24;
+    static final int ID_HELP_BTN = 1;
+    static final int ID_STATUS = 2;
+    static final int ID_GAUGE = 3;
+    static final int ID_VIBRATE = 4;
+    static final int ID_SENS = 5;
+    static final int ID_DEBUG = 6;
+    static final int ID_APPEARANCE = 7;
+    static final int ID_DIAG_HEADER = 8;
+    static final int ID_DIAG_BODY = 9;
+    static final int ID_DIAG_REFRESH = 10;
+    static final int ID_DIAG_COPY = 11;
+    static final int ID_MORE_HELP = 12;
+    static final int ID_MORE_UPDATE = 13;
+    static final int ID_MORE_REPO = 14;
+    static final int ID_HELP_CLOSE = 20;
+    static final int ID_HELP_LINK_REPO = 21;
+    static final int ID_HELP_LINK_DOCS = 22;
+    static final int ID_HELP_LINK_ACC = 23;
+    static final int ID_SNACK = 24;
 
     private static final int HELP_LINK_NAMES_LEN = 3;
 
@@ -2084,17 +2084,18 @@ public class SettingsSurface extends View {
             case MotionEvent.ACTION_UP: {
                 float vy = flingVy;
                 if (touchMode == MODE_TAP) {
-                    if (pressId == ID_SENS || pressId == ID_APPEARANCE) {
-                        // 分段控件：按松手位置判定
-                        int seg = hitSegment(pressId, x, y);
+                    int tapId = pressId;
+                    if (tapId == ID_SENS || tapId == ID_APPEARANCE) {
+                        // 分段控件：按松手位置判定（先取 id，再清 pressId）
+                        int seg = hitSegment(tapId, x, y);
                         pressId = -1;
                         pressArg = -1;
                         pressSpring.to(0f, Ui2.animationsEnabled());
                         if (seg >= 0) {
-                            tapSegment(pressId == ID_SENS ? 0 : 1, seg);
+                            tapSegment(tapId == ID_SENS ? 0 : 1, seg);
                         }
                         invalidate();
-                    } else if (pressId == ID_GAUGE) {
+                    } else if (tapId == ID_GAUGE) {
                         int k = pressArg;
                         pressId = -1;
                         pressArg = -1;
@@ -2625,8 +2626,8 @@ public class SettingsSurface extends View {
             return null;
         }
         int l = 0, t = 0, r = viewW, b = viewH;
-        if (id >= 20) {
-            // 帮助面板节点
+        if (id >= 20 && id <= 23) {
+            // 帮助面板节点（ID_HELP_CLOSE / 三个外链）
             float p = clampF(helpS.value(), 0f, 1f);
             float top = helpPanelTop + (1f - p) * (helpH + dp(40f)) + helpDragOffset;
             if (id == ID_HELP_CLOSE) {
