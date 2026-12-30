@@ -28,7 +28,7 @@ import static app.xuan.doubaoslide.TouchCore.PASS;
  *
  * <p><b>手势约定</b>：按住一个字母向下滑再松手 → 执行该字母的快捷键；轻点照常打字。
  * 完整判定规则、三条不变量（引擎在归还前看不到 DOWN、补发保持原顺序与坐标、补发走
- * {@code Invoker.Type.ORIGIN}）见 {@link TouchCore} 与 docs/architecture.md。
+ * {@code Invoker.Type.ORIGIN}）见 {@link TouchCore} 。
  *
  * <p><b>v3 的执行路径</b>（每一条都为热路径省开销）：
  * <pre>

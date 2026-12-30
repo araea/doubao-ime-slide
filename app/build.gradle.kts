@@ -26,7 +26,6 @@ android {
     buildTypes {
         release {
             // 自用模块：复用 debug 签名，未签名的 APK 系统会拒绝安装。
-            // 换签名需要先卸载旧包（见 AGENTS.md 的安装步骤）。
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
         }

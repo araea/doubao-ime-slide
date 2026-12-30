@@ -16,7 +16,7 @@ import android.content.res.Configuration;
  * 非文本对比度修订的）；强调色上文字 ≥ 4.5:1。状态色只用于状态点与告警文字，永远与文案
  * 同时出现（不靠颜色单独承载信息）。
  *
- * <p>值由 OKLCH 推敲后换算到 sRGB 并逐一实测对比度（见 docs/design/tokens.md）。
+ * <p>值由 OKLCH 推敲后换算到 sRGB 并逐一实测对比度。
  */
 public final class Palette {
 

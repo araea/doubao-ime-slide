@@ -1,9 +1,0 @@
-runtime: Dalvik 2.1.0 (aarch64)
-view: 1216x890  rounds=9 iters=500000
-
-scenario                    old(ns)      new(ns)     speedup   old(B) new(B)
-down_unmapped                   199.4       19.6      10.2x    16.1      0
-keystroke_unmapped              217.6       19.4      11.2x    16.1      0
-down_mapped                     205.2       25.3       8.1x    16.1      0
-captured_move(incl. setup)      223.9       43.9       5.1x    16.0      0
-gesture_fire                    300.0      139.3       2.2x    16.1      0

@@ -50,8 +50,8 @@ public class SettingsActivity extends Activity implements SettingsSurface.Listen
     private static final String KEY_APPEARANCE = "appearance";
 
     private static final String REPO = "https://github.com/araea/doubao-ime-slide";
-    private static final String DOC_USAGE = REPO + "/blob/main/docs/usage.md";
-    private static final String DOC_ACCEPTANCE = REPO + "/blob/main/docs/acceptance.md";
+    private static final String DOC_USAGE = REPO + "/blob/main/README.md";
+    private static final String DOC_ACCEPTANCE = REPO + "/blob/main/README.md";
 
     private static final String[] SENS_LABELS = {"稳", "标准", "灵敏"};
     private static final String[] DIAG_LABELS = {"模块", "豆包输入法", "键盘进程", "心跳", "进程", "最近快捷键", "设置通道", "配置"};
